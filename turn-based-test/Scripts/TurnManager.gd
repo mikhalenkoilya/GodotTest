@@ -296,6 +296,13 @@ func _on_basic_attack_selected() -> void:
 		_switch_to_attack_phase()
 		
 func _on_skill_selected(skill: SkillData) -> void:
+	# FIX (Disarm): Respect the GDD blocked_by_disarm flag — a disarmed actor
+	# cannot select attack skills (skills like Net with blocked_by_disarm =
+	# false are still allowed).
+	if current_actor and skill != null and skill.blocked_by_disarm and not _can_actor_attack(current_actor):
+		print("🚫 %s is disarmed and cannot use %s" % [current_actor.name, skill.display_name])
+		return
+
 	selected_skill = skill
 	if current_phase == Phase.MOVE and current_actor and current_actor.is_friendly:
 		_switch_to_attack_phase()
@@ -304,6 +311,12 @@ func _on_skill_selected(skill: SkillData) -> void:
 		_highlight_attack_range(current_actor)
 
 func _execute_skill(attacker: Actor, target: Actor, skill: SkillData) -> void:
+	# FIX (Disarm): Final gate — never execute a blocked_by_disarm skill while
+	# the attacker is disarmed/stunned (e.g. if the status was applied mid-turn).
+	if skill.blocked_by_disarm and not _can_actor_attack(attacker):
+		print("🚫 %s cannot execute %s (disarmed)" % [attacker.name, skill.display_name])
+		return
+
 	print("✨ Executing skill: ", skill.display_name)
 	for effect in skill.effects:
 		if effect.has_method("execute"):

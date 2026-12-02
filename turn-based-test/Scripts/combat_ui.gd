@@ -89,7 +89,12 @@ func _update_skill_buttons(actor: Actor) -> void:
 		if is_on_cooldown:
 			btn_text = "%s (CD: %d)" % [skill.display_name, cooldown]
 		
-		var skill_btn = _create_skill_button(btn_text, is_on_cooldown)
+		# FIX (Disarm): Grey out attack skills that are blocked while disarmed.
+		var is_blocked = skill.blocked_by_disarm and not actor.can_attack()
+		if is_blocked:
+			btn_text = "%s [DISARMED]" % skill.display_name
+		
+		var skill_btn = _create_skill_button(btn_text, is_on_cooldown or is_blocked)
 		skill_btn.pressed.connect(_on_skill_pressed.bind(skill))
 		skill_container.add_child(skill_btn)
 

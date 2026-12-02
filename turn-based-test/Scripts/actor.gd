@@ -120,6 +120,17 @@ func can_move() -> bool:
 func can_attack() -> bool:
 	return not (is_stunned or is_disarmed)
 
+# 🆕 GDD: Central skill-usability gate. Disarm blocks attack skills (unless the
+# skill opts out via blocked_by_disarm = false, e.g. Net); Stun blocks everything.
+func can_use_skill(skill: SkillData) -> bool:
+	if is_stunned:
+		return false
+	if skill == null:
+		return false
+	if is_disarmed and skill.blocked_by_disarm:
+		return false
+	return not is_skill_on_cooldown(skill)
+
 func perform_attack(target: Node2D = null) -> void:
 	if is_dead: return
 	var original_pos = global_position
