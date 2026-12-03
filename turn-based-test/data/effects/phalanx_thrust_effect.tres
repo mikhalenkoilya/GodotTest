@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ThrustAndStanceEffect" format=3 uid="uid://cphalanxeffect1"]
+
+[ext_resource type="Script" uid="uid://cthruststance01" path="res://data/effects/thrust_and_stance_effect.gd" id="1_script"]
+[ext_resource type="Resource" uid="uid://csquare1shape00" path="res://data/AttackShapes/square_1.tres" id="2_stance"]
+
+[resource]
+script = ExtResource("1_script")
+description = "Deals 1.2x ATK physical damage to all enemies in a 2-tile straight line, then switches the basic attack shape to Square 1 and grants +2 ATK for 2 turns (starting on the caster's next turn)."
+damage_multiplier = 1.2
+armor_bypass_percent = 0.0
+stance_pattern = ExtResource("2_stance")
+stance_duration_turns = 2
+stance_attack_bonus = 2

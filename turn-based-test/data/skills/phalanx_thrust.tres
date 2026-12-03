@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="SkillData" format=3 uid="uid://cphalanxthrust01"]
+
+[ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="1_data"]
+[ext_resource type="Script" uid="uid://bqew3cditwmkr" path="res://Scripts/skill_effect.gd" id="1_type"]
+[ext_resource type="Resource" uid="uid://clinefwd2shape" path="res://data/AttackShapes/line_forward_2.tres" id="2_shape"]
+[ext_resource type="Resource" uid="uid://cphalanxeffect1" path="res://data/effects/phalanx_thrust_effect.tres" id="3_effect"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Phalanx Thrust"
+description = "Pierces enemies in a 2-tile straight line, dealing 1.2x ATK (16) physical damage to all targets hit. Starting on the Hoplomachus's next turn, their basic attack range changes to Square 1 (1-tile range, including diagonals) and gains +2 ATK (15 total) for 2 turns."
+cooldown = 2
+cast_range = 2
+min_range = 1
+attack_pattern = ExtResource("2_shape")
+effects = Array[ExtResource("1_type")]([ExtResource("3_effect")])
+requires_melee = true
+blocked_by_disarm = true
+metadata/_custom_type_script = "uid://cqmosy6l3e36c"

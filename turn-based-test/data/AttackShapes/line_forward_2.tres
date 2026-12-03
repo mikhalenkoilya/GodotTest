@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="AttackPattern" format=3 uid="uid://clinefwd2shape"]
+
+[ext_resource type="Script" path="res://Scripts/attack_pattern.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+pattern_name = "line_forward_2"
+max_range_heuristic = 2
+relative_cells = [Vector2i(0, -1), Vector2i(0, -2)]

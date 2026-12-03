@@ -10,12 +10,15 @@ extends SkillEffect
 @export var applies_status: StatusEffect = null
 
 func execute(attacker: Actor, target: Actor, skill_data: SkillData, turn_manager: Node) -> void:
-	if not target or target.is_dead:
+	if not attacker or not target or target.is_dead:
 		return
 
 	# 1. Deal the opening cut first (the disarm lands even if damage kills).
+	# FIX: Use the Actor's attack_damage property (with class-data guard) and
+	# await take_damage() so hit/death animations resolve before the status.
 	if damage_multiplier > 0.0:
-		var raw_damage = int(attacker.class_data.attack_damage * damage_multiplier)
+		var atk = attacker.class_data.attack_damage if attacker.class_data else attacker.attack_damage
+		var raw_damage = int(atk * damage_multiplier)
 		await target.take_damage(raw_damage, armor_bypass_percent, null)
 		if target.is_dead:
 			return

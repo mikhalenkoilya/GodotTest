@@ -308,3 +308,49 @@ func test_dimachaerus_flurry_integration():
 	assert_eq(actor.current_health, 29, "HP should take exactly 1 spill-over damage (30 - 1 = 29)")
 	
 	attacker.free()
+
+# ==============================================================================
+# TEST 12: Scissor Disarm (Integration Test)
+# ==============================================================================
+func test_scissor_disarm_integration():
+	var disarm_skill = load("res://data/skills/disarm.tres") as SkillData
+	assert_not_null(disarm_skill, "disarm.tres must exist in data/skills/")
+
+	class_data.attack_damage = 16
+	actor.current_health = 30
+	actor.current_armor = 25
+
+	var attacker = Actor.new()
+	attacker.class_data = class_data
+	attacker._ready()
+	add_child(attacker)
+
+	for effect in disarm_skill.effects:
+		await effect.execute(attacker, actor, disarm_skill, actor)
+
+	# 0.75x ATK = 12 damage -> absorbed entirely by 25 armor
+	assert_eq(actor.current_armor, 13, "Armor should be reduced by 0.75x ATK (12)")
+	assert_eq(actor.current_health, 30, "HP should remain full")
+
+	# The core bug fix: the DISARM status must actually gate attacks
+	assert_true(actor.is_disarmed, "Target MUST be disarmed after Disarm")
+	assert_false(actor.can_attack(), "Disarmed actor MUST NOT attack")
+	assert_true(actor.can_move(), "Disarmed actor SHOULD still move")
+	assert_eq(actor.active_statuses.size(), 1, "Should have exactly 1 active status (Disarm)")
+
+	# blocked_by_disarm gating via the new central helper
+	assert_true(disarm_skill.blocked_by_disarm, "Disarm skill should be blocked_by_disarm")
+	assert_false(actor.can_use_skill(disarm_skill), "Disarmed actor MUST NOT use blocked skills")
+
+	# Net opts out of disarm blocking
+	var net_skill = load("res://data/skills/net.tres") as SkillData
+	if net_skill != null:
+		assert_false(net_skill.blocked_by_disarm, "Net should NOT be blocked by disarm")
+		assert_true(actor.can_use_skill(net_skill), "Disarmed actor SHOULD still be able to use Net")
+
+	# Status expires after its duration tick-down
+	actor.update_status_effects()
+	assert_false(actor.is_disarmed, "Disarm MUST expire after 1 turn tick-down")
+	assert_true(actor.can_attack(), "Actor should attack again after Disarm expires")
+
+	attacker.free()
