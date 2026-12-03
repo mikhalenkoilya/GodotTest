@@ -46,7 +46,8 @@ func update_player_stats(actor: Actor) -> void:
 	if actor and actor.class_data:
 		name_label.text = actor.class_data.display_name
 		hp_label.text = "❤️ HP: %d/%d" % [actor.current_health, actor.class_data.max_hp]
-		dmg_label.text = "⚔️ DMG: %d" % actor.class_data.attack_damage
+		# GDD: show dynamic ATK (includes Phalanx Thrust stance +2 bonus)
+		dmg_label.text = "⚔️ DMG: %d" % actor.attack_damage
 		
 		# 🆕 GDD: Display effective move range considering Root and Slow
 		var effective_move = actor.get_effective_move_range()
@@ -121,7 +122,8 @@ func update_target_stats(target: Actor) -> void:
 	if target and target.class_data:
 		target_name_label.text = target.class_data.display_name
 		target_hp_label.text = "❤️ HP: %d/%d" % [target.current_health, target.class_data.max_hp]
-		target_dmg_label.text = "⚔️ DMG: %d" % target.class_data.attack_damage
+		# GDD: show dynamic ATK (includes Phalanx Thrust stance +2 bonus)
+		target_dmg_label.text = "⚔️ DMG: %d" % target.attack_damage
 		
 		# 🆕 GDD: Display effective move range for target as well
 		var effective_move = target.get_effective_move_range()

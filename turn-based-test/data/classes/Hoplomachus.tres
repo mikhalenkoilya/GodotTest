@@ -4,6 +4,7 @@
 [ext_resource type="Resource" uid="uid://b8ghr2yi85pwr" path="res://data/AttackShapes/cross_2.tres" id="1_rvpqm"]
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="2_rvpqm"]
 [ext_resource type="Texture2D" uid="uid://s64syek6u6p" path="res://ART/Hopl.png" id="4_wb3dm"]
+[ext_resource type="Resource" uid="uid://cphalanxthrust01" path="res://data/skills/phalanx_thrust.tres" id="5_thrust"]
 
 [resource]
 script = ExtResource("1_dwd7c")
@@ -14,4 +15,5 @@ initiative = 7
 max_armor = 20
 attack_pattern = ExtResource("1_rvpqm")
 sprite_texture = ExtResource("4_wb3dm")
+skills = Array[ExtResource("2_rvpqm")]([ExtResource("5_thrust")])
 metadata/_custom_type_script = "uid://b217idjjy25pn"

@@ -424,9 +424,17 @@ func _find_closest_friendly(enemy: Actor) -> Actor:
 
 # MARK: - Grid & Highlighting Helpers
 func _is_cell_in_attack_pattern(actor_cell: Vector2i, target_cell: Vector2i, actor: Actor) -> bool:
-	if not actor.class_data or not actor.class_data.attack_pattern:
+	# 🆕 FIX: Use the actor's DYNAMIC basic pattern (honours temporary overrides
+	# like Hoplomachus' Phalanx Thrust Square-1 stance), falling back to class data.
+	var pattern: AttackPattern = null
+	if is_instance_valid(actor):
+		pattern = actor.current_basic_attack_pattern
+	if pattern == null and actor.class_data:
+		pattern = actor.class_data.attack_pattern
+
+	if pattern == null or pattern.relative_cells.is_empty():
 		return (abs(target_cell.x - actor_cell.x) + abs(target_cell.y - actor_cell.y)) <= 1
-	for offset in actor.class_data.attack_pattern.relative_cells:
+	for offset in pattern.relative_cells:
 		if actor_cell + offset == target_cell: return true
 	return false
 
@@ -484,9 +492,33 @@ func _highlight_attack_range(actor: Actor) -> void:
 	var attack_cells: Array[Vector2i] = []
 
 	if selected_skill and selected_skill.attack_pattern:
-		# 🆕 SKILL SHAPE: Use the pre-defined cells from the .tres file
+		# 🆕 SKILL SHAPE: Use the pre-defined cells from the .tres file.
+		# FIX (Phalanx Thrust): directional shapes are ORIENTATION-AWARE — rotate
+		# the relative offsets so "straight forward" points toward the target
+		# instead of a fixed north axis. Symmetric shapes are unaffected.
+		var is_directional := true
+		for o in selected_skill.attack_pattern.relative_cells:
+			if Vector2i(-o.x, -o.y) not in selected_skill.attack_pattern.relative_cells:
+				is_directional = false
+				break
+
+		var primary_target := actor_cell
+		var has_primary := false
+		if is_directional:
+			var best_dist := 999999
+			for e in enemy_actors:
+				if is_instance_valid(e) and not e.is_dead:
+					var e_cell = tile_map.local_to_map(tile_map.to_local(e.global_position))
+					var d: int = abs(e_cell.x - actor_cell.x) + abs(e_cell.y - actor_cell.y)
+					if d <= selected_skill.cast_range and d < best_dist:
+						best_dist = d
+						primary_target = e_cell
+						has_primary = true
+
 		for offset in selected_skill.attack_pattern.relative_cells:
 			if offset != Vector2i.ZERO: # Prevent highlighting the caster's own tile
+				if is_directional and has_primary:
+					offset = _oriented_offset(offset, actor_cell, primary_target)
 				attack_cells.append(actor_cell + offset)
 				
 	elif actor.class_data and actor.class_data.attack_pattern:
@@ -506,6 +538,17 @@ func _highlight_attack_range(actor: Actor) -> void:
 		if cell != actor_cell:
 			grid_layer.set_cell(cell, source_id, ATTACK_ATLAS_COORDS)
 			highlighted_cells.append(cell)
+
+# GDD: Rotate a directional shape offset so its main axis points from
+# attacker_cell toward target_cell (dominant-axis approximation).
+func _oriented_offset(offset: Vector2i, attacker_cell: Vector2i, target_cell: Vector2i) -> Vector2i:
+	var dx = target_cell.x - attacker_cell.x
+	var dy = target_cell.y - attacker_cell.y
+	if abs(dx) >= abs(dy):
+		return Vector2i(signi(dx), 0) * abs(offset.x) if offset.x != 0 else Vector2i(0, signi(dy) if dy != 0 else -1) * abs(offset.y)
+	else:
+		return Vector2i(0, signi(dy)) * abs(offset.y) if offset.y != 0 else Vector2i(signi(dx) if dx != 0 else 1, 0) * abs(offset.x)
+
 
 func _clear_highlight() -> void:
 	if not grid_layer: return

@@ -1,0 +1,10 @@
+*.import
+export_presets.cfg
+*.tmp
+*.log
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

@@ -23,6 +23,10 @@ var damage_reduction: float = 0.0
 var _basic_attack_pattern_override: AttackPattern = null
 var _override_turns_remaining: int = 0
 
+# 🆕 GDD: Phalanx Thrust stance — temporary flat ATK bonus (Hoplomachus +2)
+var temp_attack_bonus: int = 0
+var _attack_bonus_turns_remaining: int = 0
+
 const FRIENDLY_COLOR = Color(0.35, 0.75, 1.0)
 const ENEMY_COLOR = Color(1.0, 0.35, 0.35)
 
@@ -31,7 +35,10 @@ var max_health: int:
 var max_armor: int:
 	get: return class_data.max_armor if class_data else 0
 var attack_damage: int:
-	get: return class_data.attack_damage if class_data else 10
+	get:
+		var base = class_data.attack_damage if class_data else 10
+		# GDD: Phalanx Thrust stance grants +2 ATK while active (13 -> 15)
+		return base + temp_attack_bonus
 
 # 🆕 GDD: Dynamic Attack Pattern (Supports Hoplomachus Spear Throw)
 var current_basic_attack_pattern: AttackPattern:
@@ -225,6 +232,12 @@ func reset_turn_state() -> void:
 		_override_turns_remaining -= 1
 		if _override_turns_remaining <= 0:
 			_basic_attack_pattern_override = null
+
+	# GDD: Phalanx Thrust +2 ATK stance duration tick down
+	if _attack_bonus_turns_remaining > 0:
+		_attack_bonus_turns_remaining -= 1
+		if _attack_bonus_turns_remaining <= 0:
+			temp_attack_bonus = 0
 
 func _update_visuals() -> void:
 	if sprite:
