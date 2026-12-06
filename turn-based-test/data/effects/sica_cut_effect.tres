@@ -5,5 +5,5 @@
 [resource]
 script = ExtResource("1_v3mrh")
 damage_multiplier = 1.2
-armor_bypass_percent = 0.15
+armor_bypass_percent = 0.25
 metadata/_custom_type_script = "uid://bqew3cditwmkr"

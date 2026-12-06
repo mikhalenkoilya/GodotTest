@@ -89,6 +89,11 @@ func start_battle() -> void:
 
 # MARK: - Initiative & Round Management
 func _start_new_round() -> void:
+	# 🔄 Reduce cooldowns for ALL actors at the start of a new round
+	for actor in friendly_actors + enemy_actors:
+		if is_instance_valid(actor) and actor.has_method("reduce_cooldowns"):
+			actor.reduce_cooldowns()
+			
 	_build_turn_queue()
 	_advance_turn()
 
@@ -127,6 +132,10 @@ func _advance_turn() -> void:
 	if not is_instance_valid(current_actor) or current_actor.is_dead:
 		_advance_turn()
 		return
+
+	# 🔄 Reset turn state (ticks down buffs, restores counter attacks, etc.)
+	if current_actor.has_method("reset_turn_state"):
+		current_actor.reset_turn_state()
 
 	# Сохраняем стартовую позицию и автоматически выделяем персонажа
 	actor_start_global_pos = current_actor.global_position
@@ -502,7 +511,7 @@ func _highlight_attack_range(actor: Actor) -> void:
 				is_directional = false
 				break
 
-		var primary_target := actor_cell
+		var primary_target: Vector2i = actor_cell
 		var has_primary := false
 		if is_directional:
 			var best_dist := 999999

@@ -3,7 +3,7 @@
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="1_skill_data"]
 [ext_resource type="Script" uid="uid://bqew3cditwmkr" path="res://Scripts/skill_effect.gd" id="1_xepny"]
 [ext_resource type="Resource" uid="uid://caetqcqp6tah7" path="res://data/AttackShapes/diamond_2_excl_cross_1.tres" id="2_shape"]
-[ext_resource type="Resource" uid="uid://bhk7e2m4xq9pl" path="res://data/effects/hook_damage_effect.tres" id="3_effect"]
+[ext_resource type="Resource" uid="uid://bhk7e2m4xrapl" path="res://data/effects/hook_damage_effect.tres" id="3_effect"]
 
 [resource]
 script = ExtResource("1_skill_data")

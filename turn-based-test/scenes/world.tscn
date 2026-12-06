@@ -306,10 +306,10 @@ position = Vector2(13, 116)
 position = Vector2(14, 178)
 
 [node name="EnemySpawnPoint_0" type="Marker2D" parent="." unique_id=1192132513]
-position = Vector2(239, 80)
+position = Vector2(80, 79)
 
 [node name="EnemySpawnPoint_1" type="Marker2D" parent="." unique_id=1442240653]
-position = Vector2(239, 112)
+position = Vector2(110, 80)
 
 [node name="EnemySpawnPoint_2" type="Marker2D" parent="." unique_id=379652055]
 position = Vector2(239, 176)

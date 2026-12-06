@@ -8,7 +8,7 @@
 [resource]
 script = ExtResource("1_data")
 display_name = "Sica Cut"
-description = "Strikes an adjacent enemy, dealing 1.2x ATK. 15% of damage bypasses Armor."
+description = "Strikes an adjacent enemy, dealing 1.2x ATK. 25% of damage bypasses Armor."
 attack_pattern = ExtResource("1_eohja")
 effects = Array[ExtResource("2_effect")]([ExtResource("2_ps3cl")])
 metadata/_custom_type_script = "uid://cqmosy6l3e36c"
