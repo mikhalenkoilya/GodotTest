@@ -502,13 +502,13 @@ func _highlight_attack_range(actor: Actor) -> void:
 
 	if selected_skill and selected_skill.attack_pattern:
 		# 🆕 SKILL SHAPE: Use the pre-defined cells from the .tres file.
-		# FIX (Phalanx Thrust): directional shapes are ORIENTATION-AWARE — rotate
-		# the relative offsets so "straight forward" points toward the target
-		# instead of a fixed north axis. Symmetric shapes are unaffected.
-		var is_directional := true
+		# FIX: Only rotate NON-symmetric (directional) shapes like line_forward_2.
+		# Symmetric shapes like cross_2 must NOT be rotated, otherwise every
+		# offset collapses toward the target and the cross turns into a line.
+		var is_directional := false
 		for o in selected_skill.attack_pattern.relative_cells:
-			if Vector2i(-o.x, -o.y) not in selected_skill.attack_pattern.relative_cells:
-				is_directional = false
+			if o != Vector2i.ZERO and Vector2i(-o.x, -o.y) not in selected_skill.attack_pattern.relative_cells:
+				is_directional = true
 				break
 
 		var primary_target: Vector2i = actor_cell
@@ -525,14 +525,14 @@ func _highlight_attack_range(actor: Actor) -> void:
 						has_primary = true
 
 		for offset in selected_skill.attack_pattern.relative_cells:
-			if offset != Vector2i.ZERO: # Prevent highlighting the caster's own tile
+			if offset != Vector2i.ZERO:
 				if is_directional and has_primary:
 					offset = _oriented_offset(offset, actor_cell, primary_target)
-				attack_cells.append(actor_cell + offset)
+				attack_cells.append(actor_cell + offset) 
 				
-	elif actor.class_data and actor.class_data.attack_pattern:
-		# BASIC ATTACK SHAPE: Fallback to the class's default attack pattern
-		for offset in actor.class_data.attack_pattern.relative_cells:
+	elif actor and actor.current_basic_attack_pattern:
+		# BASIC ATTACK SHAPE: Use the actor's dynamic attack pattern (honours Hoplomachus stance override)
+		for offset in actor.current_basic_attack_pattern.relative_cells:
 			if offset != Vector2i.ZERO: 
 				attack_cells.append(actor_cell + offset)
 			
