@@ -8,10 +8,10 @@
 [resource]
 script = ExtResource("1_data")
 display_name = "Pinning Javelin"
-description = "Throws a javelin in a straight line at an enemy (Cross 3, excluding adjacent Cross 1). Deals 1.0x ATK physical damage and applies Slow (-1 Movement) for 1 turn. Using this skill immediately ends the Attack phase."
-cooldown = 3
+description = "Throws a javelin at an enemy (Cross 3, excluding adjacent Cross 1). Deals 1.2x ATK physical damage and applies Slow (-1 Movement) for 2 turns. Ends Attack phase."
+cooldown = 2
 cast_range = 3
 min_range = 2
 attack_pattern = ExtResource("1_0it5a")
-effects = Array[ExtResource("1_3w4ub")]([ExtResource("2_effect")])
+effects = Array[ExtResource("1_3w4ub")]
 metadata/_custom_type_script = "uid://cqmosy6l3e36c"
