@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="SkillData" format=3 uid="uid://crupellarius_advance"]
+
+[ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="1_data"]
+[ext_resource type="Resource" path="res://data/effects/ironclad_advance_effect.tres" id="2_effect"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Ironclad Advance"
+description = "Move up to 2 tiles and gain +15 Temp Armor until the start of your next turn. Ends Attack phase."
+cooldown = 2
+cast_range = 2
+effects = Array[ExtResource("2_effect")]
+metadata/_custom_type_script = "uid://cqmosy6l3e36c"
