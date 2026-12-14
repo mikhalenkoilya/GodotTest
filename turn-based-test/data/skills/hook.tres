@@ -8,10 +8,10 @@
 [resource]
 script = ExtResource("1_skill_data")
 display_name = "Hook"
-description = "Lashes out with a lasso at 1 enemy within Diamond 2 range (excluding adjacent tiles). Deals 0.5x ATK physical damage, Roots the target for 1 turn, and drags them to an empty tile adjacent to the caster. Immune targets cannot be pulled."
+description = "Lashes out with a lasso at 1 enemy within Cross 2 range. Deals 0.5x ATK physical damage and pulls them to an empty tile adjacent to the caster."
 cooldown = 3
 cast_range = 2
 min_range = 2
 attack_pattern = ExtResource("2_shape")
-effects = Array[ExtResource("1_xepny")]([ExtResource("3_effect")])
+effects = Array[ExtResource("1_xepny")]
 metadata/_custom_type_script = "uid://cqmosy6l3e36c"
