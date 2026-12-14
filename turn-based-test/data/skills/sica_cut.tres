@@ -12,5 +12,5 @@ description = "Strikes an adjacent enemy, dealing 1.2x ATK. 75% of this damage b
 cooldown = 2
 min_range = 1
 attack_pattern = ExtResource("1_eohja")
-effects = Array[ExtResource("2_effect")]
+effects = Array[ExtResource("2_effect")]([ExtResource("2_ps3cl")])
 metadata/_custom_type_script = "uid://cqmosy6l3e36c"

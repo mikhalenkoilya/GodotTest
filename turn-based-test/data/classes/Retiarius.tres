@@ -18,5 +18,5 @@ max_armor = 15
 attack_pattern = ExtResource("1_iw3ed")
 sprite_texture = ExtResource("6_07tdy")
 sprite_frames = ExtResource("3_k7uyq")
-skills = Array[ExtResource("4_qmdth")]
+skills = Array[ExtResource("2_k7uyq")]([ExtResource("4_qmdth")])
 metadata/_custom_type_script = "uid://b217idjjy25pn"

@@ -276,21 +276,21 @@ func _handle_left_click(target_cell: Vector2i) -> void:
 
 		_complete_actor_turn()
 		elif selected_skill and selected_skill.display_name == "Ironclad Advance":
-		    is_processing_move = true
-		    var move_success = await _try_move_actor(current_actor, target_cell)
-		    is_processing_move = false
-		    
-		    if move_success:
-		        # Execute the buff effect
-		        for effect in selected_skill.effects:
-		            if effect.has_method("execute"):
-		                await effect.execute(current_actor, current_actor, selected_skill, self)
-		        
-		        current_actor.put_skill_on_cooldown(selected_skill)
-		        _complete_actor_turn()
-		    else:
-		        _clear_highlight()
-		        _highlight_available_moves(current_actor) # Let them try again
+			is_processing_move = true
+			var move_success = await _try_move_actor(current_actor, target_cell)
+			is_processing_move = false
+			
+			if move_success:
+				# Execute the buff effect
+				for effect in selected_skill.effects:
+					if effect.has_method("execute"):
+						await effect.execute(current_actor, current_actor, selected_skill, self)
+				
+				current_actor.put_skill_on_cooldown(selected_skill)
+				_complete_actor_turn()
+			else:
+				_clear_highlight()
+				_highlight_available_moves(current_actor) # Let them try again
 
 func _switch_to_attack_phase() -> void:
 	current_phase = Phase.ATTACK

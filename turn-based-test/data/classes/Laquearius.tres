@@ -1,19 +1,19 @@
 [gd_resource type="Resource" script_class="ClassData" format=3 uid="uid://cqw0iv55e3a5n"]
 
+[ext_resource type="Resource" uid="uid://b8ghr2yi85pwr" path="res://data/AttackShapes/cross_2.tres" id="1_4ll2s"]
 [ext_resource type="Script" uid="uid://b217idjjy25pn" path="res://Scripts/class_data.gd" id="1_pgf8t"]
-[ext_resource type="Resource" path="res://data/AttackShapes/cross_2.tres" id="1_4ll2s"]
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="2_4ll2s"]
-[ext_resource type="Texture2D" path="res://ART/Laq.png" id="4_h7f0u"]
+[ext_resource type="Resource" uid="uid://dhq4w7rks2v1n" path="res://data/skills/hook.tres" id="4_d5lh6"]
+[ext_resource type="Texture2D" uid="uid://dy28ogqn2s4vd" path="res://ART/Laqu.png" id="4_h7f0u"]
 
 [resource]
 script = ExtResource("1_pgf8t")
 display_name = "Laquearius"
-max_hp = 25
 attack_damage = 11
 move_range = 3
 initiative = 9
 max_armor = 15
 attack_pattern = ExtResource("1_4ll2s")
 sprite_texture = ExtResource("4_h7f0u")
-skills = Array[ExtResource("2_4ll2s")]
+skills = Array[ExtResource("2_4ll2s")]([ExtResource("4_d5lh6")])
 metadata/_custom_type_script = "uid://b217idjjy25pn"

@@ -1,18 +1,15 @@
-[gd_resource type="Resource" script_class="SkillData" format=3 uid="uid://do1ls3wuyjvrk"]
+[gd_resource type="Resource" script_class="SkillData" format=3 uid="uid://hoplomachus_skill"]
 
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="1_data"]
-[ext_resource type="Script" uid="uid://bqew3cditwmkr" path="res://Scripts/skill_effect.gd" id="1_type"]
-[ext_resource type="Resource" uid="uid://b8ghr2yi85pwr" path="res://data/AttackShapes/cross_2.tres" id="2_shape"]
-[ext_resource type="Resource" uid="uid://d0d3gohakkjv1" path="res://data/effects/phalanx_thrust_effect.tres" id="3_effect"]
+[ext_resource type="Resource" uid="uid://phalanx_thrust_effect_res" path="res://data/effects/phalanx_thrust_effect.tres" id="3_effect_res"]
+[ext_resource type="Resource" uid="uid://b8ggr2yi85pwq" path="res://data/AttackShapes/cross_2.tres" id="4_shape"]
 
 [resource]
 script = ExtResource("1_data")
 display_name = "Phalanx Thrust"
-description = "Pierces enemies in a 2-tile straight line, dealing 1.2x ATK physical damage to all targets hit. Grants +2 ATK and changes basic attack to Square 1 for 2 turns."
+description = "Pierces enemies in a 2-tile straight line, dealing 1.2x ATK physical damage to all targets hit. Starting on the Hoplomachus's next turn, their basic attack range changes to Square 1 and gains +2 ATK for 2 turns."
 cooldown = 2
 cast_range = 2
-min_range = 1
-attack_pattern = ExtResource("2_shape")
-effects = Array[ExtResource("1_type")]
-requires_melee = true
+attack_pattern = ExtResource("4_shape")
+effects = Array[SkillEffect]([ExtResource("3_effect_res")])
 metadata/_custom_type_script = "uid://cqmosy6l3e36c"

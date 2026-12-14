@@ -12,5 +12,5 @@ description = "Attacks an enemy within Square 1 range. Deals 1.2x ATK physical d
 cooldown = 2
 min_range = 1
 attack_pattern = ExtResource("1_hys0q")
-effects = Array[ExtResource("2_effect")]
+effects = Array[ExtResource("2_4e7si")]([ExtResource("2_effect")])
 metadata/_custom_type_script = "uid://cqmosy6l3e36c"

@@ -16,5 +16,5 @@ initiative = 6
 max_armor = 25
 attack_pattern = ExtResource("1_olf7j")
 sprite_texture = ExtResource("4_28j1a")
-skills = Array[ExtResource("2_olf7j")]
+skills = Array[ExtResource("2_olf7j")]([ExtResource("3_disrm")])
 metadata/_custom_type_script = "uid://b217idjjy25pn"
