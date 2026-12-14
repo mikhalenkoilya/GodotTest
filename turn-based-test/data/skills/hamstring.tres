@@ -8,9 +8,9 @@
 [resource]
 script = ExtResource("1_data")
 display_name = "Hamstring"
-description = "Attacks an enemy within Square 1 range. Deals 1.0x ATK physical damage and applies Slow (-1 Move) for 1 turn. This action immediately ends the Attack phase."
-cooldown = 3
+description = "Attacks an enemy within Square 1 range. Deals 1.2x ATK physical damage and applies Slow (-1 Move) for 2 turns. This action immediately ends the Attack phase."
+cooldown = 2
 min_range = 1
 attack_pattern = ExtResource("1_hys0q")
-effects = Array[ExtResource("2_4e7si")]([ExtResource("2_effect")])
+effects = Array[ExtResource("2_effect")]
 metadata/_custom_type_script = "uid://cqmosy6l3e36c"
