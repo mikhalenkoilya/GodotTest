@@ -10,9 +10,11 @@
 script = ExtResource("1_e8wf7")
 display_name = "Provocator"
 max_hp = 30
+attack_damage = 10
+move_range = 2
 initiative = 4
 max_armor = 30
 attack_pattern = ExtResource("1_fsbkj")
 sprite_texture = ExtResource("4_n0sen")
-skills = Array[ExtResource("2_fsbkj")]([ExtResource("4_h5c7b")])
+skills = Array[ExtResource("4_h5c7b")]
 metadata/_custom_type_script = "uid://b217idjjy25pn"
