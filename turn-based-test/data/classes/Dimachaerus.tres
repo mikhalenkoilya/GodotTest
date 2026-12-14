@@ -10,13 +10,13 @@
 [resource]
 script = ExtResource("1_gvqsg")
 display_name = "Dimachaerus"
+max_hp = 25
 attack_damage = 12
 move_range = 3
-max_hp = 25
-max_armor = 10
 initiative = 15
+max_armor = 10
 attack_pattern = ExtResource("1_rm2ou")
 sprite_texture = ExtResource("6_a6rga")
 sprite_frames = ExtResource("4_oyrah")
-skills = Array[ExtResource("2_ccmgm")]([ExtResource("4_a6rga")])
+skills = Array[ExtResource("4_a6rga")]
 metadata/_custom_type_script = "uid://b217idjjy25pn"
