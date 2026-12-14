@@ -8,10 +8,10 @@
 [resource]
 script = ExtResource("1_data")
 display_name = "Disarm"
-description = "Strikes an adjacent enemy with a sweeping cut, dealing 0.75x ATK physical damage and Disarming them for 1 turn (the target cannot attack, but can still move)."
+description = "Strikes an adjacent enemy, dealing 1.0x ATK physical damage and Disarming them for 1 turn (target cannot attack, but can still move). Ends Attack phase."
 cooldown = 3
 min_range = 1
 attack_pattern = ExtResource("1_shape")
-effects = Array[ExtResource("2_effect_type")]([ExtResource("2_effect")])
+effects = Array[ExtResource("2_effect_type")]
 requires_melee = true
 metadata/_custom_type_script = "uid://cqmosy6l3e36c"
