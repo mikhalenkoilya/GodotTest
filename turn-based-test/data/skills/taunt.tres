@@ -9,7 +9,8 @@
 script = ExtResource("1_data")
 display_name = "Taunt"
 description = "Forces an enemy within Diamond 3 to move into melee range and attack. If blocked/Rooted, they move as close as possible and attack if able."
+cooldown = 3
 cast_range = 3
 attack_pattern = ExtResource("3_shape")
-effects = Array[ExtResource("1_no2h3")]([ExtResource("2_effect")])
+effects = Array[ExtResource("1_no2h3")]
 metadata/_custom_type_script = "uid://cqmosy6l3e36c"
