@@ -8,10 +8,11 @@
 [resource]
 script = ExtResource("1_data")
 display_name = "Phalanx Thrust"
-description = "Pierces enemies in a 2-tile straight line, dealing 1.2x ATK (16) physical damage to all targets hit. Starting on the Hoplomachus's next turn, their basic attack range changes to Square 1 (1-tile range, including diagonals) and gains +2 ATK (15 total) for 2 turns."
+description = "Pierces enemies in a 2-tile straight line, dealing 1.2x ATK physical damage to all targets hit. Grants +2 ATK and changes basic attack to Square 1 for 2 turns."
+cooldown = 2
 cast_range = 2
 min_range = 1
 attack_pattern = ExtResource("2_shape")
-effects = Array[ExtResource("1_type")]([ExtResource("3_effect")])
+effects = Array[ExtResource("1_type")]
 requires_melee = true
 metadata/_custom_type_script = "uid://cqmosy6l3e36c"
