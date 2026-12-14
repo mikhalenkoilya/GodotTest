@@ -259,13 +259,19 @@ func _handle_left_click(target_cell: Vector2i) -> void:
 		var is_valid_target = target_cell in highlighted_cells
 
 		if not is_valid_target:
-			_complete_actor_turn()
+			# ✅ FIX: Don't end turn on misclick. Just deselect the skill and let them try again.
+			if selected_skill != null:
+				selected_skill = null
+				_clear_highlight()
+				_highlight_attack_range(current_actor)
+			else:
+				_complete_actor_turn()
 			return
 
 		# АТАКУЕМ ТОЛЬКО ВЫБРАННУЮ ЦЕЛЬ!
 		var target_enemy = _get_actor_at_cell(target_cell, enemy_actors)
 		if target_enemy:
-			# FIX: Execute selected skill if applicable, otherwise basic attack
+			# Execute selected skill if applicable, otherwise basic attack
 			if selected_skill and selected_skill.effects.size() > 0:
 				await _execute_skill(current_actor, target_enemy, selected_skill)
 			else:
@@ -274,23 +280,22 @@ func _handle_left_click(target_cell: Vector2i) -> void:
 			if selected_skill:
 				current_actor.put_skill_on_cooldown(selected_skill)
 
-		_complete_actor_turn()
-		elif selected_skill and selected_skill.display_name == "Ironclad Advance":
-			is_processing_move = true
-			var move_success = await _try_move_actor(current_actor, target_cell)
-			is_processing_move = false
+			# ✅ FIX: Respect the skill's ends_attack_phase property
+			var should_end_phase = true
+			if selected_skill != null:
+				should_end_phase = selected_skill.ends_attack_phase
 			
-			if move_success:
-				# Execute the buff effect
-				for effect in selected_skill.effects:
-					if effect.has_method("execute"):
-						await effect.execute(current_actor, current_actor, selected_skill, self)
-				
-				current_actor.put_skill_on_cooldown(selected_skill)
+			if should_end_phase:
 				_complete_actor_turn()
 			else:
+				# Skill doesn't end the phase: clear selection and let player act again
+				selected_skill = null
 				_clear_highlight()
-				_highlight_available_moves(current_actor) # Let them try again
+				_highlight_attack_range(current_actor)
+				print("🔄 Фаза атаки продолжается. Выберите следующее действие или нажмите ПРОБЕЛ/E для завершения хода.")
+		else:
+			# Clicked on empty space or ally during attack phase
+			_complete_actor_turn()
 
 func _switch_to_attack_phase() -> void:
 	current_phase = Phase.ATTACK
