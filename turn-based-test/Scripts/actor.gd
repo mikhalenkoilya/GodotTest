@@ -16,14 +16,13 @@ var is_dead: bool = false
 var remaining_counter_attacks: int = 0
 var active_statuses: Array[StatusEffect] = []
 var current_cooldowns: Dictionary = {}
+var skills_used_this_turn: Array[String] = []  # Track skills used this turn
 
-# 🆕 GDD: Temporary Buffs & Overrides (Provocator, Crupellarius, Hoplomachus)
+# 🆕 GDD: Temporary Buffs & Overrides
 var temp_armor: int = 0
 var damage_reduction: float = 0.0
 var _basic_attack_pattern_override: AttackPattern = null
 var _override_turns_remaining: int = 0
-
-# 🆕 GDD: Phalanx Thrust stance — temporary flat ATK bonus (Hoplomachus +2)
 var temp_attack_bonus: int = 0
 var _attack_bonus_turns_remaining: int = 0
 
@@ -222,21 +221,25 @@ func _update_visuals() -> void:
 		sprite.modulate = FRIENDLY_COLOR if is_friendly else ENEMY_COLOR
 		sprite.flip_h = not is_friendly
 
-# --- Cooldown & Status Effect Management ---
+# --- Cooldown Management ---
 func reduce_cooldowns() -> void:
+	# Reduce cooldowns at END of turn, but skip skills used THIS turn
 	for skill_name in current_cooldowns.keys():
-		current_cooldowns[skill_name] -= 1
-		if current_cooldowns[skill_name] <= 0:
-			current_cooldowns.erase(skill_name)
+		if skill_name not in skills_used_this_turn:
+			current_cooldowns[skill_name] -= 1
+			if current_cooldowns[skill_name] <= 0:
+				current_cooldowns.erase(skill_name)
+	# Clear the tracking array for next turn
+	skills_used_this_turn.clear()
 
 func is_skill_on_cooldown(skill: SkillData) -> bool:
 	return current_cooldowns.has(skill.display_name) and current_cooldowns[skill.display_name] > 0
 
 func put_skill_on_cooldown(skill: SkillData) -> void:
-	# ✅ CLEAN LOGIC: Store the exact cooldown value. 
-	# Reduction now happens cleanly at the start of the actor's turn.
 	if skill.cooldown > 0:
 		current_cooldowns[skill.display_name] = skill.cooldown
+		# Mark this skill as used this turn (prevents immediate reduction)
+		skills_used_this_turn.append(skill.display_name)
 	else:
 		current_cooldowns.erase(skill.display_name)
 
