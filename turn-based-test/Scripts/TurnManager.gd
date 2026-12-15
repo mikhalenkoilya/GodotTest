@@ -88,7 +88,6 @@ func start_battle() -> void:
 
 # MARK: - Initiative & Round Management
 func _start_new_round() -> void:
-	# NOTE: Cooldowns are now reduced per-actor at the start of their specific turn in _advance_turn()
 	_build_turn_queue()
 	_advance_turn()
 
@@ -127,10 +126,6 @@ func _advance_turn() -> void:
 	if not is_instance_valid(current_actor) or current_actor.is_dead:
 		_advance_turn()
 		return
-
-	# ✅ NEW: Reduce cooldowns ONLY for the actor whose turn is starting
-	if current_actor.has_method("reduce_cooldowns"):
-		current_actor.reduce_cooldowns()
 
 	# 🔄 Reset turn state (ticks down buffs, restores counter attacks, etc.)
 	if current_actor.has_method("reset_turn_state"):
@@ -266,6 +261,10 @@ func _switch_to_attack_phase() -> void:
 	_highlight_attack_range(current_actor)
 
 func _complete_actor_turn() -> void:
+	# ✅ NEW: Reduce cooldowns at END of actor's turn
+	if current_actor and current_actor.has_method("reduce_cooldowns"):
+		current_actor.reduce_cooldowns()
+
 	if current_actor and current_actor.has_method("update_status_effects"):
 		current_actor.update_status_effects()
 
