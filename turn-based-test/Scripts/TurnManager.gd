@@ -48,8 +48,7 @@ func _ready() -> void:
 	tile_map = get_parent() as TileMapLayer
 	grid_layer = tile_map.get_node_or_null("GridLayer") as TileMapLayer
 	combat_ui = get_tree().root.find_child("CombatUI", true, false)
-	
-	# FIX: Connect UI signals to handle skill selection
+
 	if combat_ui:
 		if combat_ui.has_signal("basic_attack_selected"):
 			combat_ui.basic_attack_selected.connect(_on_basic_attack_selected)
@@ -73,10 +72,10 @@ func _on_actor_died(actor: Actor) -> void:
 	friendly_actors.erase(actor)
 	enemy_actors.erase(actor)
 	turn_queue.erase(actor)
-	
+
 	if current_actor == actor:
 		_advance_turn()
-		
+
 	actor.queue_free()
 	_check_win_conditions()
 
@@ -89,18 +88,14 @@ func start_battle() -> void:
 
 # MARK: - Initiative & Round Management
 func _start_new_round() -> void:
-	# 🔄 Reduce cooldowns for ALL actors at the start of a new round
-	for actor in friendly_actors + enemy_actors:
-		if is_instance_valid(actor) and actor.has_method("reduce_cooldowns"):
-			actor.reduce_cooldowns()
-			
+	# NOTE: Cooldowns are now reduced per-actor at the start of their specific turn in _advance_turn()
 	_build_turn_queue()
 	_advance_turn()
 
 func _build_turn_queue() -> void:
 	turn_queue.clear()
 	var all_actors: Array[Actor] = []
-	
+
 	for a in friendly_actors + enemy_actors:
 		if is_instance_valid(a) and not a.is_dead:
 			all_actors.append(a)
@@ -110,7 +105,7 @@ func _build_turn_queue() -> void:
 		var init_b = _get_actor_initiative(b)
 		return init_a > init_b
 	)
-	
+
 	turn_queue = all_actors
 	print("🔄 Новый раунд! Очередь хода: ", turn_queue.map(func(a): return a.name))
 
@@ -133,27 +128,28 @@ func _advance_turn() -> void:
 		_advance_turn()
 		return
 
+	# ✅ NEW: Reduce cooldowns ONLY for the actor whose turn is starting
+	if current_actor.has_method("reduce_cooldowns"):
+		current_actor.reduce_cooldowns()
+
 	# 🔄 Reset turn state (ticks down buffs, restores counter attacks, etc.)
 	if current_actor.has_method("reset_turn_state"):
 		current_actor.reset_turn_state()
 
-	# Сохраняем стартовую позицию и автоматически выделяем персонажа
 	actor_start_global_pos = current_actor.global_position
 
 	if current_actor.is_friendly:
 		print("⚔️ Ваш ход: %s (Init: %d)" % [current_actor.name, _get_actor_initiative(current_actor)])
 		turn_changed.emit(true)
-		
-		# Автоматически показываем доступные ходы для текущего персонажа
+
 		if combat_ui:
 			combat_ui.update_player_stats(current_actor)
-		
+
 		if not _can_actor_act(current_actor):
 			print("⚠️ %s оглушен, ход пропущен." % current_actor.name)
 			await get_tree().create_timer(0.5).timeout
 			_complete_actor_turn()
 		else:
-			# Автоматически подсвечиваем доступные клетки для движения
 			_highlight_available_moves(current_actor)
 	else:
 		print("🤖 Ход врага: %s (Init: %d)" % [current_actor.name, _get_actor_initiative(current_actor)])
@@ -172,35 +168,30 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventKey and event.pressed and not event.is_echo():
-		# SPACEBAR: Skip current phase (Move -> Attack, or Attack -> End Turn)
 		if event.keycode == KEY_SPACE:
 			if current_actor and current_actor.is_friendly and not is_processing_move:
 				if current_phase == Phase.MOVE:
-					# Skip movement, go to attack phase
 					_switch_to_attack_phase()
 				elif current_phase == Phase.ATTACK:
-					# Skip attack, end character's turn
 					_complete_actor_turn()
 			return
 
-		# E KEY: End the entire character's turn immediately
 		if event.keycode == KEY_E or event.is_action_pressed("end_turn"):
 			if current_actor and current_actor.is_friendly and not is_processing_move:
 				_complete_actor_turn()
 			return
 
-	# Block mouse input if it's not the player's turn or if processing
 	if Engine.is_editor_hint() or is_processing_move or not current_actor or not current_actor.is_friendly:
 		return
 
 	if event is InputEventMouseButton and event.pressed:
 		var target_cell = tile_map.local_to_map(tile_map.get_local_mouse_position())
 		if event.button_index == MOUSE_BUTTON_RIGHT:
-			_cancel_current_action()  # Right click cancels and returns to start pos
+			_cancel_current_action()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
 			_handle_left_click(target_cell)
 
-# MARK: - GDD Status Effect Checks (FIXED: Use safe method checking)
+# MARK: - GDD Status Effect Checks
 func _can_actor_move(actor: Actor) -> bool:
 	if actor.has_method("can_move"):
 		return actor.can_move()
@@ -216,22 +207,18 @@ func _can_actor_act(actor: Actor) -> bool:
 
 # MARK: - Action Handlers
 func _cancel_current_action() -> void:
-	# Возвращаем персонажа на исходную позицию
 	if current_actor and current_actor.is_friendly:
 		if current_phase == Phase.MOVE:
-			# Если персонаж ещё не двигался, просто отменяем выделение
 			_clear_highlight()
 			current_phase = Phase.MOVE
 			Input.set_custom_mouse_cursor(CURSOR_DEFAULT, Input.CURSOR_ARROW, CURSOR_HOTSPOT)
 		elif current_phase == Phase.ATTACK:
-			# Если персонаж уже двигался, возвращаем его на стартовую позицию
 			print("↩️ Отмена хода: возврат %s на исходную позицию" % current_actor.name)
 			current_actor.global_position = actor_start_global_pos
 			_clear_highlight()
 			current_phase = Phase.MOVE
 			Input.set_custom_mouse_cursor(CURSOR_DEFAULT, Input.CURSOR_ARROW, CURSOR_HOTSPOT)
-			
-			# Показываем доступные ходы снова
+
 			if _can_actor_move(current_actor):
 				_highlight_available_moves(current_actor)
 
@@ -245,7 +232,7 @@ func _handle_left_click(target_cell: Vector2i) -> void:
 			var move_success = await _try_move_actor(current_actor, target_cell)
 			is_processing_move = false
 			_clear_highlight()
-			
+
 			if move_success:
 				_switch_to_attack_phase()
 			else:
@@ -259,53 +246,29 @@ func _handle_left_click(target_cell: Vector2i) -> void:
 		var is_valid_target = target_cell in highlighted_cells
 
 		if not is_valid_target:
-			# ✅ FIX: Don't end turn on misclick. Just deselect the skill and let them try again.
-			if selected_skill != null:
-				selected_skill = null
-				_clear_highlight()
-				_highlight_attack_range(current_actor)
-			else:
-				_complete_actor_turn()
+			_complete_actor_turn()
 			return
 
-		# АТАКУЕМ ТОЛЬКО ВЫБРАННУЮ ЦЕЛЬ!
 		var target_enemy = _get_actor_at_cell(target_cell, enemy_actors)
 		if target_enemy:
-			# Execute selected skill if applicable, otherwise basic attack
 			if selected_skill and selected_skill.effects.size() > 0:
 				await _execute_skill(current_actor, target_enemy, selected_skill)
 			else:
 				await _resolve_attack(current_actor, target_enemy)
-				
+
 			if selected_skill:
 				current_actor.put_skill_on_cooldown(selected_skill)
 
-			# ✅ FIX: Respect the skill's ends_attack_phase property
-			var should_end_phase = true
-			if selected_skill != null:
-				should_end_phase = selected_skill.ends_attack_phase
-			
-			if should_end_phase:
-				_complete_actor_turn()
-			else:
-				# Skill doesn't end the phase: clear selection and let player act again
-				selected_skill = null
-				_clear_highlight()
-				_highlight_attack_range(current_actor)
-				print("🔄 Фаза атаки продолжается. Выберите следующее действие или нажмите ПРОБЕЛ/E для завершения хода.")
-		else:
-			# Clicked on empty space or ally during attack phase
-			_complete_actor_turn()
+		_complete_actor_turn()
 
 func _switch_to_attack_phase() -> void:
 	current_phase = Phase.ATTACK
 	_highlight_attack_range(current_actor)
 
 func _complete_actor_turn() -> void:
-	# ✅ NEW: Tick down status effects at the END of the actor's turn
 	if current_actor and current_actor.has_method("update_status_effects"):
 		current_actor.update_status_effects()
-		
+
 	_clear_highlight()
 	current_phase = Phase.MOVE
 	selected_skill = null
@@ -316,19 +279,16 @@ func _complete_actor_turn() -> void:
 func _on_end_turn_button_pressed() -> void:
 	if not current_actor or not current_actor.is_friendly or is_processing_move:
 		return
-	
+
 	_complete_actor_turn()
 
-# MARK: - Skill Handling (FIXED)
+# MARK: - Skill Handling
 func _on_basic_attack_selected() -> void:
 	selected_skill = null
 	if current_phase == Phase.MOVE and current_actor and current_actor.is_friendly:
 		_switch_to_attack_phase()
-		
+
 func _on_skill_selected(skill: SkillData) -> void:
-	# FIX (Disarm): Respect the GDD blocked_by_disarm flag — a disarmed actor
-	# cannot select attack skills (skills like Net with blocked_by_disarm =
-	# false are still allowed).
 	if current_actor and skill != null and skill.blocked_by_disarm and not _can_actor_attack(current_actor):
 		print("🚫 %s is disarmed and cannot use %s" % [current_actor.name, skill.display_name])
 		return
@@ -337,12 +297,9 @@ func _on_skill_selected(skill: SkillData) -> void:
 	if current_phase == Phase.MOVE and current_actor and current_actor.is_friendly:
 		_switch_to_attack_phase()
 	elif current_phase == Phase.ATTACK:
-		# Update highlights dynamically if already in attack phase
 		_highlight_attack_range(current_actor)
 
 func _execute_skill(attacker: Actor, target: Actor, skill: SkillData) -> void:
-	# FIX (Disarm): Final gate — never execute a blocked_by_disarm skill while
-	# the attacker is disarmed/stunned (e.g. if the status was applied mid-turn).
 	if skill.blocked_by_disarm and not _can_actor_attack(attacker):
 		print("🚫 %s cannot execute %s (disarmed)" % [attacker.name, skill.display_name])
 		return
@@ -356,16 +313,11 @@ func _execute_skill(attacker: Actor, target: Actor, skill: SkillData) -> void:
 func _resolve_attack(attacker: Actor, target: Actor) -> void:
 	await attacker.perform_attack(target)
 	await get_tree().create_timer(0.2).timeout
-	
+
 	if is_instance_valid(attacker) and is_instance_valid(target) and not target.is_dead:
-		# Basic attacks have 0% armor bypass by default (unless class passive says otherwise)
 		var bypass = 0.0
-		# Note: If you add Thraex passive later, you can check: 
-		# if attacker.class_data.class_name == "Thraex": bypass = 0.1
-		
 		await target.take_damage(attacker.attack_damage, bypass, null)
-		
-	# Counter-attack logic (Respects GDD skills like Overwatch)
+
 	if is_instance_valid(target) and not target.is_dead and target.has_method("can_counter_attack") and target.can_counter_attack():
 		if "remaining_counter_attacks" in target:
 			target.remaining_counter_attacks -= 1
@@ -379,16 +331,14 @@ func _execute_ai_turn(actor: Actor) -> void:
 	if not _can_actor_act(actor):
 		return
 
-	# 🆕 TAUNT LOGIC: If taunted, prioritize the taunt source over the closest friendly
 	var target_player: Actor = null
 	if actor.taunt_source != null and is_instance_valid(actor.taunt_source) and not actor.taunt_source.is_dead:
 		target_player = actor.taunt_source
 		print("🗣️ %s is TAUNTED by %s and will prioritize them!" % [actor.name, actor.taunt_source.name])
 	else:
-		# Clear invalid taunt source just in case
 		actor.taunt_source = null
 		target_player = _find_closest_friendly(actor)
-		
+
 	if not target_player: return
 
 	var ai_cell = tile_map.local_to_map(tile_map.to_local(actor.global_position))
@@ -396,31 +346,27 @@ func _execute_ai_turn(actor: Actor) -> void:
 	var can_attack_now = _is_cell_in_attack_pattern(ai_cell, user_cell, actor)
 
 	if not can_attack_now and _can_actor_move(actor):
-		# Use GDD-compliant movement range (accounts for Root/Slow)
 		var move_range = actor.class_data.move_range
 		if actor.has_method("get_effective_move_range"):
 			move_range = actor.get_effective_move_range()
-		elif actor.get("is_rooted"): 
+		elif actor.get("is_rooted"):
 			move_range = 0
 
 		var ai_reachable = _calculate_reachable_cells(ai_cell, move_range)
 		var best_cell = ai_cell
-		var best_score = -99999 # Start with a very low score
+		var best_score = -99999
 
 		for cell in ai_reachable:
 			var can_attack = _is_cell_in_attack_pattern(cell, user_cell, actor)
 			var dist = abs(user_cell.x - cell.x) + abs(user_cell.y - cell.y)
-			
+
 			var score = 0
 			if can_attack:
 				if actor.taunt_source != null:
-					# 🆕 Taunted enemies aggressively want to be as CLOSE as possible to their taunter to ensure they hit
-					score = 2000 - dist 
+					score = 2000 - dist
 				else:
-					# Normal skirmishers want to KITE (maximize distance while still attacking)
-					score = 1000 + dist 
+					score = 1000 + dist
 			else:
-				# If we can't attack, we want to APPROACH (minimize distance)
 				score = -dist
 
 			if score > best_score:
@@ -430,7 +376,6 @@ func _execute_ai_turn(actor: Actor) -> void:
 		if best_cell != ai_cell:
 			print("🤖 %s moving to %s" % [actor.name, best_cell])
 			await _try_move_actor_direct(actor, best_cell)
-			# Update cells after moving
 			ai_cell = tile_map.local_to_map(tile_map.to_local(actor.global_position))
 			user_cell = tile_map.local_to_map(tile_map.to_local(target_player.global_position))
 
@@ -454,8 +399,6 @@ func _find_closest_friendly(enemy: Actor) -> Actor:
 
 # MARK: - Grid & Highlighting Helpers
 func _is_cell_in_attack_pattern(actor_cell: Vector2i, target_cell: Vector2i, actor: Actor) -> bool:
-	# 🆕 FIX: Use the actor's DYNAMIC basic pattern (honours temporary overrides
-	# like Hoplomachus' Phalanx Thrust Square-1 stance), falling back to class data.
 	var pattern: AttackPattern = null
 	if is_instance_valid(actor):
 		pattern = actor.current_basic_attack_pattern
@@ -475,7 +418,6 @@ func _get_tile_cost(cell: Vector2i) -> int:
 	var cost = tile_data.get_custom_data("move_cost")
 	return 9999 if cost <= 0 else cost
 
-# FIX: Upgraded from BFS to Dijkstra-like Priority Queue to handle variable terrain costs correctly
 func _calculate_reachable_cells(start_cell: Vector2i, max_cost: int) -> Dictionary:
 	var reachable = {}
 	var queue = [[start_cell, 0]]
@@ -522,10 +464,6 @@ func _highlight_attack_range(actor: Actor) -> void:
 	var attack_cells: Array[Vector2i] = []
 
 	if selected_skill and selected_skill.attack_pattern:
-		# 🆕 SKILL SHAPE: Use the pre-defined cells from the .tres file.
-		# FIX: Only rotate NON-symmetric (directional) shapes like line_forward_2.
-		# Symmetric shapes like cross_2 must NOT be rotated, otherwise every
-		# offset collapses toward the target and the cross turns into a line.
 		var is_directional := false
 		for o in selected_skill.attack_pattern.relative_cells:
 			if o != Vector2i.ZERO and Vector2i(-o.x, -o.y) not in selected_skill.attack_pattern.relative_cells:
@@ -549,16 +487,14 @@ func _highlight_attack_range(actor: Actor) -> void:
 			if offset != Vector2i.ZERO:
 				if is_directional and has_primary:
 					offset = _oriented_offset(offset, actor_cell, primary_target)
-				attack_cells.append(actor_cell + offset) 
-				
-	elif actor and actor.current_basic_attack_pattern:
-		# BASIC ATTACK SHAPE: Use the actor's dynamic attack pattern (honours Hoplomachus stance override)
-		for offset in actor.current_basic_attack_pattern.relative_cells:
-			if offset != Vector2i.ZERO: 
 				attack_cells.append(actor_cell + offset)
-			
+
+	elif actor and actor.current_basic_attack_pattern:
+		for offset in actor.current_basic_attack_pattern.relative_cells:
+			if offset != Vector2i.ZERO:
+				attack_cells.append(actor_cell + offset)
+
 	else:
-		# FALLBACK: Standard 1-tile cross if no data is found
 		for x in range(-1, 2):
 			for y in range(-1, 2):
 				if abs(x) + abs(y) <= 1 and (x != 0 or y != 0):
@@ -569,8 +505,6 @@ func _highlight_attack_range(actor: Actor) -> void:
 			grid_layer.set_cell(cell, source_id, ATTACK_ATLAS_COORDS)
 			highlighted_cells.append(cell)
 
-# GDD: Rotate a directional shape offset so its main axis points from
-# attacker_cell toward target_cell (dominant-axis approximation).
 func _oriented_offset(offset: Vector2i, attacker_cell: Vector2i, target_cell: Vector2i) -> Vector2i:
 	var dx = target_cell.x - attacker_cell.x
 	var dy = target_cell.y - attacker_cell.y
@@ -578,7 +512,6 @@ func _oriented_offset(offset: Vector2i, attacker_cell: Vector2i, target_cell: Ve
 		return Vector2i(signi(dx), 0) * abs(offset.x) if offset.x != 0 else Vector2i(0, signi(dy) if dy != 0 else -1) * abs(offset.y)
 	else:
 		return Vector2i(0, signi(dy)) * abs(offset.y) if offset.y != 0 else Vector2i(signi(dx) if dx != 0 else 1, 0) * abs(offset.x)
-
 
 func _clear_highlight() -> void:
 	if not grid_layer: return
@@ -663,7 +596,6 @@ func _update_attack_cursor(target_cell: Vector2i) -> void:
 	var is_valid_target = target_enemy != null and target_cell in highlighted_cells
 
 	if is_valid_target:
-		# Always use the sword cursor for valid attack targets
 		Input.set_custom_mouse_cursor(CURSOR_SWORD, Input.CURSOR_ARROW, CURSOR_HOTSPOT)
 	else:
 		Input.set_custom_mouse_cursor(CURSOR_DEFAULT, Input.CURSOR_ARROW, CURSOR_HOTSPOT)
