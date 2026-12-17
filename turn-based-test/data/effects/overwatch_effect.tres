@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="OverwatchEffect" format=3 uid="uid://sagittarius_overwatch_effect"]
+[gd_resource type="Resource" script_class="OverwatchEffect" format=3]
 
 [ext_resource type="Script" path="res://data/effects/overwatch_effect.gd" id="1_script"]
 
@@ -7,4 +7,3 @@ script = ExtResource("1_script")
 description = "Deals 1.0x ATK physical damage. Target completes movement/action if they survive."
 damage_multiplier = 1.0
 armor_bypass_percent = 0.0
-<EOF>

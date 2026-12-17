@@ -2,6 +2,7 @@ class_name Actor
 extends CharacterBody2D
 
 signal died(actor: Actor)
+signal movement_started(actor: Actor, destination_global: Vector2)
 
 @export var class_data: ClassData
 @export var is_friendly: bool = true
@@ -193,6 +194,12 @@ func take_damage(amount: int, armor_bypass_percent: float = 0.0, status_to_apply
 
 func move_to(target_global_pos: Vector2) -> void:
 	if is_dead: return
+	# 🏹 Единая точка входа любого перемещения: шаг, knockback, pull.
+	movement_started.emit(self, target_global_pos)
+	var tm := get_tree().get_first_node_in_group("turn_manager")
+	if tm and tm.has_method("resolve_overwatch_reactions"):
+		await tm.resolve_overwatch_reactions(self, target_global_pos)
+	if is_dead: return  # реакция могла убить — движение отменяется
 	if sprite: sprite.play("walk")
 	var tween = create_tween()
 	tween.tween_property(self, "global_position", target_global_pos, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)

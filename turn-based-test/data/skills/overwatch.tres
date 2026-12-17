@@ -1,16 +1,17 @@
-[gd_resource type="Resource" script_class="SkillData" format=3 uid="uid://sagittarius_overwatch"]
+[gd_resource type="Resource" script_class="SkillData" format=3 uid="uid://y1shkj6bhww0"]
 
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="1_data"]
 [ext_resource type="Resource" uid="uid://csn6si10pryyw" path="res://data/AttackShapes/diamond_3_excl_cross_1.tres" id="1_shape"]
 [ext_resource type="Resource" path="res://data/effects/overwatch_effect.tres" id="2_effect"]
+[ext_resource type="Script" uid="uid://bqew3cditwmkr" path="res://Scripts/skill_effect.gd" id="3_base"]
 
 [resource]
 script = ExtResource("1_data")
 display_name = "Overwatch"
 description = "Enters a watchful stance. Deals 1.0x ATK to the first enemy that moves, is pulled, or knocked back into range. CD is 2 if fired, 1 if not."
-cooldown = 2
 cast_range = 3
 min_range = 2
+requires_target = false
 attack_pattern = ExtResource("1_shape")
-effects = Array[ExtResource("2_effect")]
+effects = Array[ExtResource("3_base")]([ExtResource("2_effect")])
 metadata/_custom_type_script = "uid://cqmosy6l3e36c"

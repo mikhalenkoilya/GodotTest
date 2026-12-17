@@ -7,16 +7,11 @@ const ACTOR_SCENE = preload("res://scenes/actor_player.tscn")
 var enemy_squad_classes: Array[String] = []
 
 func _ready() -> void:
+	# Spawn player squad (allies)
 	_spawn_squad()
-	enemy_squad_classes = SquadManager.generate_random_enemy_squad(3)
-	print("🎲 Random Enemy Squad Generated: ", enemy_squad_classes)
-	
-	_spawn_enemies()
 	
 	if turn_manager:
 		turn_manager.game_over.connect(_on_game_over)
-		await get_tree().process_frame
-		turn_manager.start_battle() 
 	else:
 		push_error("TurnManager not found at $Tiles/TurnManager!")
 
@@ -111,6 +106,25 @@ func _on_game_over(player_won: bool) -> void:
 	back_button.offset_bottom = 90
 	back_button.pressed.connect(_on_back_to_menu_pressed)
 	container.add_child(back_button)
+
+# Method called when player clicks "Start Battle!" button
+func start_battle() -> void:
+	push_warning("🎮 Starting battle...")
+	
+	if not turn_manager:
+		push_error("❌ TurnManager not found!")
+		return
+	
+	# Generate random enemy squad
+	enemy_squad_classes = SquadManager.generate_random_enemy_squad(3)
+	print("🎲 Random Enemy Squad Generated: ", enemy_squad_classes)
+	
+	# Spawn enemies
+	_spawn_enemies()
+	
+	# Start the battle in TurnManager
+	turn_manager.start_battle()
+	push_warning("✅ Battle started!")
 
 func _on_back_to_menu_pressed() -> void:
 	# ⚠️ Verify this path matches your actual pre-combat scene file name!

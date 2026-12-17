@@ -44,6 +44,7 @@ var selected_skill: SkillData = null
 # MARK: - Lifecycle
 func _ready() -> void:
 	if Engine.is_editor_hint(): return
+	add_to_group("turn_manager")
 
 	tile_map = get_parent() as TileMapLayer
 	grid_layer = tile_map.get_node_or_null("GridLayer") as TileMapLayer
@@ -69,6 +70,10 @@ func register_actor(actor: Actor) -> void:
 		actor.died.connect(_on_actor_died)
 
 func _on_actor_died(actor: Actor) -> void:
+	for w in overwatch_watchers.duplicate():
+		if w["actor"] == actor:
+			overwatch_watchers.erase(w)
+
 	friendly_actors.erase(actor)
 	enemy_actors.erase(actor)
 	turn_queue.erase(actor)
@@ -126,6 +131,8 @@ func _advance_turn() -> void:
 	if not is_instance_valid(current_actor) or current_actor.is_dead:
 		_advance_turn()
 		return
+
+	_expire_overwatch_for(current_actor)  # стойка живёт до начала следующего хода наблюдателя
 
 	# 🔄 Reset turn state (ticks down buffs, restores counter attacks, etc.)
 	if current_actor.has_method("reset_turn_state"):
@@ -244,6 +251,12 @@ func _handle_left_click(target_cell: Vector2i) -> void:
 			_complete_actor_turn()
 			return
 
+		# 🏹 Скиллы-стойки (requires_target = false) не требуют врага в клетке
+		if selected_skill and not selected_skill.requires_target:
+			await _execute_skill(current_actor, null, selected_skill)
+			_complete_actor_turn()
+			return
+
 		var target_enemy = _get_actor_at_cell(target_cell, enemy_actors)
 		if target_enemy:
 			if selected_skill and selected_skill.effects.size() > 0:
@@ -307,6 +320,40 @@ func _execute_skill(attacker: Actor, target: Actor, skill: SkillData) -> void:
 	for effect in skill.effects:
 		if effect.has_method("execute"):
 			await effect.execute(attacker, target, skill, self)
+
+# MARK: - Overwatch (reaction stance)
+var overwatch_watchers: Array[Dictionary] = []
+
+func add_overwatch_watcher(actor: Actor, skill: SkillData, effect: SkillEffect) -> void:
+	overwatch_watchers.append({"actor": actor, "skill": skill, "effect": effect, "fired": false})
+	actor.put_skill_on_cooldown(skill)  # CD 2; если не выстрелит — урежем до 1 при истечении
+	print("🏹 %s enters Overwatch stance!" % actor.name)
+
+func _is_cell_in_skill_pattern(watcher: Actor, skill: SkillData, cell: Vector2i) -> bool:
+	if skill.attack_pattern == null: return false
+	var w_cell := tile_map.local_to_map(tile_map.to_local(watcher.global_position))
+	for offset in skill.attack_pattern.relative_cells:
+		if w_cell + offset == cell: return true
+	return false
+
+func resolve_overwatch_reactions(mover: Actor, destination_global: Vector2) -> void:
+	if overwatch_watchers.is_empty(): return
+	var dest_cell := tile_map.local_to_map(tile_map.to_local(destination_global))
+	for w in overwatch_watchers.duplicate():
+		var watcher: Actor = w["actor"]
+		if not is_instance_valid(watcher) or watcher.is_dead or watcher == mover: continue
+		if watcher.is_friendly == mover.is_friendly: continue
+		if not _is_cell_in_skill_pattern(watcher, w["skill"], dest_cell): continue
+		w["fired"] = true
+		overwatch_watchers.erase(w)  # стойка одноразовая
+		await w["effect"].react(watcher, mover, self)
+
+func _expire_overwatch_for(actor: Actor) -> void:
+	for w in overwatch_watchers.duplicate():
+		if w["actor"] == actor:
+			overwatch_watchers.erase(w)
+			if not w["fired"]:
+				actor.current_cooldowns[w["skill"].display_name] = 1  # не выстрелил → CD 1
 
 # MARK: - Combat Resolution Helper
 func _resolve_attack(attacker: Actor, target: Actor) -> void:

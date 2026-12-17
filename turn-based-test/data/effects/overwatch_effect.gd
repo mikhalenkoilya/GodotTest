@@ -1,27 +1,25 @@
 class_name OverwatchEffect
 extends SkillEffect
 
-# Sagittarius "Overwatch": enters a watchful stance, dealing 1.0x ATK physical damage
-# to the first enemy that moves, is pulled, or knocked back into range. The target
-# completes their movement/action if they survive.
-# Cooldown: 2 turns if shot fired, 1 turn if no enemy moves through the zone
+# Sagittarius "Overwatch": watchful stance. Fires at the first enemy that
+# starts moving / is pushed / is pulled into the watch zone. 1.0x ATK physical.
+# Target completes its movement if it survives. CD 2 if fired, 1 if expired.
 
 @export var damage_multiplier: float = 1.0
 @export var armor_bypass_percent: float = 0.0 # Physical damage, no bypass
 
-func execute(attacker: Actor, target: Actor, skill_data: SkillData, turn_manager: Node) -> void:
-	if not attacker or not target or target.is_dead:
-		return
+func execute(attacker: Actor, _target: Actor, skill_data: SkillData, turn_manager: Node) -> void:
+	if not attacker or attacker.is_dead or turn_manager == null: return
+	if turn_manager.has_method("add_overwatch_watcher"):
+		turn_manager.add_overwatch_watcher(attacker, skill_data, self)
 
-	# Deal 1.0x ATK physical damage
-	var atk: int = attacker.attack_damage
-	var raw_damage: int = int(atk * damage_multiplier)
-	
-	await target.take_damage(raw_damage, armor_bypass_percent, null)
-
-	if target.is_dead:
-		print("🏹 %s Overwatch shot kills %s!" % [attacker.name, target.name])
-		return
-
-	# Target survives - allow them to complete their movement/action
-	print("🏹 %s Overwatch shot hits %s for %d damage — target continues moving/acting!" % [attacker.name, target.name, raw_damage])
+func react(watcher: Actor, mover: Actor, _turn_manager: Node) -> void:
+	if not is_instance_valid(watcher) or watcher.is_dead: return
+	if not is_instance_valid(mover) or mover.is_dead: return
+	var raw_damage := int(watcher.attack_damage * damage_multiplier)
+	print("🏹 %s Overwatch fires at %s for %d damage!" % [watcher.name, mover.name, raw_damage])
+	await mover.take_damage(raw_damage, armor_bypass_percent, null)
+	if mover.is_dead:
+		print("🏹 Overwatch shot kills %s — movement cancelled." % mover.name)
+	else:
+		print("🏹 %s survives and completes the movement." % mover.name)
