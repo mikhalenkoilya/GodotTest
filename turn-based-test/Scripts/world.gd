@@ -7,13 +7,14 @@ const ACTOR_SCENE = preload("res://scenes/actor_player.tscn")
 var enemy_squad_classes: Array[String] = []
 
 func _ready() -> void:
-	# Spawn player squad (allies)
 	_spawn_squad()
 	
 	if turn_manager:
 		turn_manager.game_over.connect(_on_game_over)
 	else:
 		push_error("TurnManager not found at $Tiles/TurnManager!")
+	
+	start_battle()  # ✅ enemies spawn + TurnManager starts here
 
 func _spawn_squad() -> void:
 	var squad_size = SquadManager.squad_classes.size()

@@ -36,19 +36,8 @@ func _spawn_character_cards() -> void:
 
 func _on_start_battle_pressed() -> void:
 	print("🚀 Starting Battle...")
+	get_tree().change_scene_to_file("res://scenes/world.tscn")
 	
-	# Get the WorldNode to spawn enemies and start TurnManager
-	var nodes_in_group = get_tree().get_nodes_in_group("world")
-	push_warning("🔍 Debug: Found %d nodes in 'world' group: %s" % [nodes_in_group.size(), nodes_in_group])
-	
-	if nodes_in_group.size() > 0:
-		var world_node = nodes_in_group[0]
-		push_warning("✅ Found WorldNode, starting battle...")
-		# Call a method on WorldNode to handle enemy spawning and battle initialization
-		world_node.start_battle()
-	else:
-		push_error("❌ WorldNode not found! Cannot start battle.")
-		print("💡 Tip: Make sure your world.tscn has a Node2D with group='world' that extends World")
 func _on_squad_button_pressed() -> void:
 	print("🔄 Squad button pressed!")
 	

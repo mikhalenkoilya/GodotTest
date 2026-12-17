@@ -271,7 +271,6 @@ tile_size = Vector2i(32, 32)
 sources/1 = SubResource("TileSetAtlasSource_w7kh3")
 
 [node name="World" type="Node2D" unique_id=434652317]
-group = "world"
 position = Vector2(1, 0)
 script = ExtResource("1_4mrxx")
 
