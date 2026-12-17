@@ -9,7 +9,7 @@
 [resource]
 script = ExtResource("1_noi7j")
 display_name = "Crupellarius"
-max_hp = 35
+max_hp = 30
 attack_damage = 12
 move_range = 1
 initiative = 2

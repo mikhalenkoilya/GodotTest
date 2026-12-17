@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="ShieldBashEffect" format=3 uid="uid://b2hu5kjn5xoq2"]
+
+[ext_resource type="Script" path="res://data/effects/shield_bash_effect.gd" id="1_script"]
+[ext_resource type="Resource" path="res://data/effects/knockback_effect.tres" id="2_knockback"]
+
+[resource]
+script = ExtResource("1_script")
+description = "Deals 0.8x ATK physical damage and knocks the target back 1 tile."
+damage_multiplier = 0.8
+armor_bypass_percent = 0.0
+knockback_distance = 1

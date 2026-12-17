@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="KnockbackEffect" format=3 uid="uid://bx7dmvme50fgt"]
+
+[ext_resource type="Script" path="res://data/effects/knockback_effect.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+description = "Knocks the target back 1 tile."
+distance = 1
+collision_damage_multiplier = 0.0
+collision_status = null
