@@ -17,4 +17,6 @@ max_armor = 10
 attack_pattern = ExtResource("1_21tbg")
 sprite_texture = ExtResource("5_rc4dn")
 sprite_frames = ExtResource("4_21tbg")
+skills = Array[ExtResource("uid://sagittarius_overwatch")]
 metadata/_custom_type_script = "uid://b217idjjy25pn"
+<EOF>
