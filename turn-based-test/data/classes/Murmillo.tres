@@ -1,10 +1,11 @@
-[gd_resource type="Resource" script_class="ClassData" format=3 uid="uid://c86pqileil34v"]
+[gd_resource type="Resource" script_class="ClassData" format=3 uid="uid://4ocdaqd0l018"]
 
 [ext_resource type="Script" uid="uid://b217idjjy25pn" path="res://Scripts/class_data.gd" id="1_td03q"]
 [ext_resource type="Resource" uid="uid://bgrd7suqf07rr" path="res://data/AttackShapes/square_3x3.tres" id="1_xar71"]
-[ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="3_gw3kf"]
+[ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="2_qp7gk"]
 [ext_resource type="SpriteFrames" uid="uid://bywsnduprwm76" path="res://data/abilities/warrior.res" id="4_gw3kf"]
-[ext_resource type="Texture2D" uid="uid://d0wnbgrxdxqi7" path="res://ART/Murm.png" id="5_2g07x"]
+[ext_resource type="Texture2D" uid="uid://d0wnbgrxdxqi7" path="res://ART/Murm.png" id="6_2g07x"]
+[ext_resource type="Resource" path="res://data/skills/shield_bash.tres" id="6_shldb"]
 
 [resource]
 script = ExtResource("1_td03q")
@@ -14,7 +15,7 @@ attack_damage = 13
 initiative = 3
 max_armor = 30
 attack_pattern = ExtResource("1_xar71")
-sprite_texture = ExtResource("5_2g07x")
+sprite_texture = ExtResource("6_2g07x")
 sprite_frames = ExtResource("4_gw3kf")
-skills = Array[ExtResource("uid://murmillo_shield_bash")]
+skills = Array[ExtResource("2_qp7gk")]([ExtResource("6_shldb")])
 metadata/_custom_type_script = "uid://b217idjjy25pn"

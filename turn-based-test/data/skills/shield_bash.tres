@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="SkillData" format=3 uid="uid://murmillo_shield_bash"]
+[gd_resource type="Resource" script_class="SkillData" format=3]
 
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="1_data"]
 [ext_resource type="Resource" uid="uid://b8ggr2yi85pwq" path="res://data/AttackShapes/cross_1.tres" id="1_shape"]
@@ -11,5 +11,5 @@ description = "Deals 0.8x ATK physical damage and knocks the target back 1 tile.
 cooldown = 2
 min_range = 1
 attack_pattern = ExtResource("1_shape")
-effects = Array[ExtResource("2_effect")]
+effects = Array[ExtResource("2_effect")]([ExtResource("2_effect")])
 metadata/_custom_type_script = "uid://cqmosy6l3e36c"
