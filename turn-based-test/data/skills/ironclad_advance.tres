@@ -1,13 +1,19 @@
 [gd_resource type="Resource" script_class="SkillData" format=3 uid="uid://crupellarius_advance"]
 
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="1_data"]
-[ext_resource type="Resource" path="res://data/effects/ironclad_advance_effect.tres" id="2_effect"]
+[ext_resource type="Resource" uid="uid://b8ghr2yi85pwr" path="res://data/AttackShapes/cross_2.tres" id="2_shape"]
+[ext_resource type="Resource" uid="uid://cironcladeffect1" path="res://data/effects/ironclad_advance_effect.tres" id="3_effect"]
 
 [resource]
 script = ExtResource("1_data")
 display_name = "Ironclad Advance"
-description = "Move up to 2 tiles and gain +15 Temp Armor until the start of your next turn. Ends Attack phase."
+description = "Advance in a straight line up to 2 tiles (CROSS-2 shape, movement rules apply — no passing through units or walls), then gain +15 Armor until the start of your next turn. Deals no damage."
 cooldown = 2
 cast_range = 2
-effects = Array[ExtResource("2_effect")]
+min_range = 1
+ends_attack_phase = true
+requires_target = false
+attack_pattern = ExtResource("2_shape")
+effects = [ExtResource("3_effect")]
+blocked_by_disarm = false
 metadata/_custom_type_script = "uid://cqmosy6l3e36c"

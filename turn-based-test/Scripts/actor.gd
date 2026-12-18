@@ -27,6 +27,13 @@ var _override_turns_remaining: int = 0
 var temp_attack_bonus: int = 0
 var _attack_bonus_turns_remaining: int = 0
 
+# 🆕 Ironclad Advance: generic stat-modifier system (see IroncladAdvanceEffect).
+# armor_base tracks the undamaged base Armor; current_armor is ALWAYS
+# armor_base + Σ(ARMOR modifiers) → clean recalculation, zero permanent drift.
+var armor_base: int = 0
+var stat_modifiers: Array[IroncladAdvanceEffect.StatModifier] = []
+var _ironclad_expiry_callable: Callable = Callable()
+
 const FRIENDLY_COLOR = Color(0.35, 0.75, 1.0)
 const ENEMY_COLOR = Color(1.0, 0.35, 0.35)
 
@@ -105,7 +112,8 @@ func _ready() -> void:
 		push_warning("⚠️ Actor '%s' is missing Class Data!" % name)
 
 	current_health = max_health
-	current_armor = max_armor
+	armor_base = max_armor  # 🆕 pristine base for modifier recalculation
+	current_armor = armor_base
 	remaining_counter_attacks = class_data.max_counter_attacks if class_data else 0
 	_update_visuals()
 	if sprite and not sprite.is_playing():
@@ -154,6 +162,16 @@ func die() -> void:
 	if is_dead: return
 	is_dead = true
 	current_health = 0
+
+	# 🆕 Ironclad cleanup: strip buff modifiers and disconnect the per-cast
+	# turn_changed listener so a dead unit leaves no dangling connections.
+	IroncladAdvanceEffect.expire_turn_start_modifiers(self)
+	var tm := get_tree().get_first_node_in_group("turn_manager")
+	if tm != null and _ironclad_expiry_callable.is_valid() and tm.has_signal("turn_changed") \
+			and tm.turn_changed.is_connected(_ironclad_expiry_callable):
+		tm.turn_changed.disconnect(_ironclad_expiry_callable)
+	_ironclad_expiry_callable = Callable()
+
 	if sprite:
 		sprite.play("death")
 		await sprite.animation_finished
@@ -172,6 +190,8 @@ func take_damage(amount: int, armor_bypass_percent: float = 0.0, status_to_apply
 	if current_armor > 0 and shield_damage > 0:
 		var absorbed = mini(current_armor, shield_damage)
 		current_armor -= absorbed
+		# 🆕 Keep the base in sync so buff removal never restores absorbed armor.
+		armor_base = maxi(armor_base - absorbed, 0)
 		shield_damage -= absorbed
 
 	var total_hp_damage = shield_damage + bypass_damage
@@ -212,6 +232,11 @@ func reset_turn_state() -> void:
 
 	temp_armor = 0
 	damage_reduction = 0.0
+
+	# 🆕 Ironclad: buffs with expiry START_OF_NEXT_TURN die exactly here —
+	# at the START of this actor's turn — then Armor is rebuilt from
+	# base + remaining modifiers (no permanent stat drift).
+	IroncladAdvanceEffect.expire_turn_start_modifiers(self)
 
 	if _override_turns_remaining > 0:
 		_override_turns_remaining -= 1

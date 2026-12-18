@@ -210,6 +210,11 @@ func _can_actor_act(actor: Actor) -> bool:
 # MARK: - Action Handlers
 func _cancel_current_action() -> void:
 	if current_actor and current_actor.is_friendly:
+		# 🆕 Drop any pending move-style skill destination so a stale cell can
+		# never leak into the next cast.
+		if selected_skill and selected_skill.has_meta("ironclad_destination"):
+			selected_skill.remove_meta("ironclad_destination")
+
 		if current_phase == Phase.MOVE:
 			_clear_highlight()
 			current_phase = Phase.MOVE
@@ -247,8 +252,21 @@ func _handle_left_click(target_cell: Vector2i) -> void:
 
 		var is_valid_target = target_cell in highlighted_cells
 
-		if not is_valid_target:
-			_complete_actor_turn()
+		# 🆕 MOVE-STYLE SKILL (Ironclad Advance): destinations are EMPTY tiles
+		# validated with movement rules and shown with the move overlay. Clicking
+		# a highlighted tile executes immediately; clicking elsewhere just ends
+		# the turn (standard "pass" behavior).
+		if _selected_skill_is_move_style():
+			if is_valid_target:
+				is_processing_move = true
+				# Pass the destination via skill metadata (consumed by the effect).
+				selected_skill.set_meta("ironclad_destination", target_cell)
+				await _execute_skill(current_actor, null, selected_skill)
+				current_actor.put_skill_on_cooldown(selected_skill)
+				is_processing_move = false
+				_complete_actor_turn()
+			else:
+				_complete_actor_turn()
 			return
 
 		# 🏹 Скиллы-стойки (requires_target = false) не требуют врага в клетке
@@ -271,7 +289,12 @@ func _handle_left_click(target_cell: Vector2i) -> void:
 
 func _switch_to_attack_phase() -> void:
 	current_phase = Phase.ATTACK
-	_highlight_attack_range(current_actor)
+	# 🆕 Move-style skills (Ironclad Advance) highlight with the MOVE overlay and
+	# accept clicks on empty destination tiles — never the attack overlay.
+	if _selected_skill_is_move_style():
+		_highlight_move_style_targets(current_actor)
+	else:
+		_highlight_attack_range(current_actor)
 
 func _complete_actor_turn() -> void:
 	# ✅ NEW: Reduce cooldowns at END of actor's turn
@@ -305,11 +328,43 @@ func _on_skill_selected(skill: SkillData) -> void:
 		print("🚫 %s is disarmed and cannot use %s" % [current_actor.name, skill.display_name])
 		return
 
+	# 🆕 Cooldown gate (the CombatUI button layer may not filter it).
+	if current_actor and skill != null and current_actor.is_skill_on_cooldown(skill):
+		print("⏳ %s is on cooldown for %s" % [skill.display_name, current_actor.name])
+		return
+
 	selected_skill = skill
 	if current_phase == Phase.MOVE and current_actor and current_actor.is_friendly:
 		_switch_to_attack_phase()
 	elif current_phase == Phase.ATTACK:
-		_highlight_attack_range(current_actor)
+		# Re-route through _switch_to_attack_phase so move-style skills keep
+		# their move-phase highlighting when re-selected mid-attack phase.
+		_switch_to_attack_phase()
+
+
+# 🆕 True if the currently selected skill uses MOVE-PHASE targeting semantics
+# (reposition skills like Ironclad Advance): cross-shaped destinations validated
+# with walkable/unoccupied rules, highlighted with the MOVE overlay, executed by
+# clicking an empty tile. Add new movement skills here (or give SkillEffect a
+# `move_style_targeting` flag) instead of duplicating this branch.
+func _selected_skill_is_move_style() -> bool:
+	if selected_skill == null or selected_skill.effects.is_empty():
+		return false
+	for effect in selected_skill.effects:
+		if effect is IroncladAdvanceEffect:
+			return true
+	return false
+
+
+func _highlight_move_style_targets(actor: Actor) -> void:
+	# Reuses _clear_highlight + grid_layer + HIGHLIGHT_ATLAS_COORDS — identical
+	# look to _highlight_available_moves(), never the attack overlay.
+	_clear_highlight()
+	var actor_cell = tile_map.local_to_map(tile_map.to_local(actor.global_position))
+	for effect in selected_skill.effects:
+		if effect.has_method("get_valid_targets") and effect.has_method("highlight_targets"):
+			var cells: Array[Vector2i] = effect.get_valid_targets(actor, actor_cell, self)
+			effect.highlight_targets(cells, self)
 
 func _execute_skill(attacker: Actor, target: Actor, skill: SkillData) -> void:
 	if skill.blocked_by_disarm and not _can_actor_attack(attacker):
