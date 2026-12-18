@@ -1,10 +1,15 @@
 @tool
 extends Node2D
 
+# ==============================================================================
+# MERGED VERSION: queue-hover UI (from 7b88afa) + Overwatch / Ironclad move-style
+# targeting / cooldown gate / turn_manager group (restored from 538d767).
+# ==============================================================================
+
 # MARK: - Signals
 signal turn_changed(is_player_turn: bool)
 signal game_over(player_won: bool)
-signal turn_queue_changed   # 👈 NEW
+signal turn_queue_changed
 
 # MARK: - Node References
 var tile_map: TileMapLayer = null
@@ -49,6 +54,7 @@ var selected_skill: SkillData = null
 # MARK: - Lifecycle
 func _ready() -> void:
 	if Engine.is_editor_hint(): return
+	add_to_group("turn_manager")  # RESTORED: Actor.move_to / die / Ironclad cleanup find us via this group
 
 	tile_map = get_parent() as TileMapLayer
 	grid_layer = tile_map.get_node_or_null("GridLayer") as TileMapLayer
@@ -59,7 +65,7 @@ func _ready() -> void:
 			combat_ui.basic_attack_selected.connect(_on_basic_attack_selected)
 		if combat_ui.has_signal("skill_selected"):
 			combat_ui.skill_selected.connect(_on_skill_selected)
-		if combat_ui.has_method("bind_turn_manager"):   # 👈 NEW
+		if combat_ui.has_method("bind_turn_manager"):
 			combat_ui.bind_turn_manager(self)
 
 	_create_end_turn_button()
@@ -76,6 +82,11 @@ func register_actor(actor: Actor) -> void:
 		actor.died.connect(_on_actor_died)
 
 func _on_actor_died(actor: Actor) -> void:
+	# RESTORED: a dead watcher must not keep a pending overwatch stance
+	for w in overwatch_watchers.duplicate():
+		if w["actor"] == actor:
+			overwatch_watchers.erase(w)
+
 	friendly_actors.erase(actor)
 	enemy_actors.erase(actor)
 	turn_queue.erase(actor)
@@ -85,7 +96,7 @@ func _on_actor_died(actor: Actor) -> void:
 
 	actor.queue_free()
 	_check_win_conditions()
-	turn_queue_changed.emit()   # 👈 NEW
+	turn_queue_changed.emit()
 
 func initialize_game() -> void:
 	_snap_all_actors_to_grid()
@@ -115,7 +126,7 @@ func _build_turn_queue() -> void:
 
 	turn_queue = all_actors
 	print("🔄 Новый раунд! Очередь хода: ", turn_queue.map(func(a): return a.name))
-	turn_queue_changed.emit()   # 👈 NEW
+	turn_queue_changed.emit()
 
 func _get_actor_initiative(actor: Actor) -> int:
 	return actor.class_data.initiative if actor.class_data else 0
@@ -136,12 +147,14 @@ func _advance_turn() -> void:
 		_advance_turn()
 		return
 
+	_expire_overwatch_for(current_actor)  # RESTORED: стойка живёт до начала следующего хода наблюдателя
+
 	# 🔄 Reset turn state (ticks down buffs, restores counter attacks, etc.)
 	if current_actor.has_method("reset_turn_state"):
 		current_actor.reset_turn_state()
 
 	actor_start_global_pos = current_actor.global_position
-	turn_queue_changed.emit()   # 👈 NEW
+	turn_queue_changed.emit()
 
 	if current_actor.is_friendly:
 		print("⚔️ Ваш ход: %s (Init: %d)" % [current_actor.name, _get_actor_initiative(current_actor)])
@@ -213,6 +226,11 @@ func _can_actor_act(actor: Actor) -> bool:
 # MARK: - Action Handlers
 func _cancel_current_action() -> void:
 	if current_actor and current_actor.is_friendly:
+		# RESTORED: drop any pending move-style skill destination so a stale cell
+		# can never leak into the next cast.
+		if selected_skill and selected_skill.has_meta("ironclad_destination"):
+			selected_skill.remove_meta("ironclad_destination")
+
 		if current_phase == Phase.MOVE:
 			_clear_highlight()
 			current_phase = Phase.MOVE
@@ -250,6 +268,33 @@ func _handle_left_click(target_cell: Vector2i) -> void:
 
 		var is_valid_target = target_cell in highlighted_cells
 
+		# RESTORED — MOVE-STYLE SKILL (Ironclad Advance): destinations are EMPTY
+		# tiles validated with movement rules and shown with the move overlay.
+		# Clicking a highlighted tile executes immediately; clicking elsewhere
+		# just ends the turn (standard "pass" behavior).
+		if _selected_skill_is_move_style():
+			if is_valid_target:
+				is_processing_move = true
+				# Pass the destination via skill metadata (consumed by the effect).
+				selected_skill.set_meta("ironclad_destination", target_cell)
+				await _execute_skill(current_actor, null, selected_skill)
+				current_actor.put_skill_on_cooldown(selected_skill)
+				is_processing_move = false
+				_complete_actor_turn()
+			else:
+				_complete_actor_turn()
+			return
+
+		# RESTORED — Скиллы-стойки (requires_target = false) не требуют врага в
+		# клетке. Stance effects manage their own cooldown (e.g. Overwatch sets
+		# CD 2 on registration, reduced to 1 on expiry via _expire_overwatch_for).
+		if selected_skill and not selected_skill.requires_target:
+			await _execute_skill(current_actor, null, selected_skill)
+			_complete_actor_turn()
+			return
+
+		# KEPT from 7b88afa: generic validity gate — normal attacks can no longer
+		# hit enemies outside the highlighted attack range.
 		if not is_valid_target:
 			_complete_actor_turn()
 			return
@@ -268,10 +313,15 @@ func _handle_left_click(target_cell: Vector2i) -> void:
 
 func _switch_to_attack_phase() -> void:
 	current_phase = Phase.ATTACK
-	_highlight_attack_range(current_actor)
+	# RESTORED: move-style skills (Ironclad Advance) highlight with the MOVE
+	# overlay and accept clicks on empty destination tiles — never the attack overlay.
+	if _selected_skill_is_move_style():
+		_highlight_move_style_targets(current_actor)
+	else:
+		_highlight_attack_range(current_actor)
 
 func _complete_actor_turn() -> void:
-	# ✅ NEW: Reduce cooldowns at END of actor's turn
+	# Reduce cooldowns at END of actor's turn
 	if current_actor and current_actor.has_method("reduce_cooldowns"):
 		current_actor.reduce_cooldowns()
 
@@ -302,11 +352,41 @@ func _on_skill_selected(skill: SkillData) -> void:
 		print("🚫 %s is disarmed and cannot use %s" % [current_actor.name, skill.display_name])
 		return
 
+	# RESTORED: cooldown gate (the CombatUI button layer may not filter it).
+	if current_actor and skill != null and current_actor.is_skill_on_cooldown(skill):
+		print("⏳ %s is on cooldown for %s" % [skill.display_name, current_actor.name])
+		return
+
 	selected_skill = skill
 	if current_phase == Phase.MOVE and current_actor and current_actor.is_friendly:
 		_switch_to_attack_phase()
 	elif current_phase == Phase.ATTACK:
-		_highlight_attack_range(current_actor)
+		# RESTORED: re-route through _switch_to_attack_phase so move-style skills
+		# keep their move-phase highlighting when re-selected mid-attack phase.
+		_switch_to_attack_phase()
+
+# RESTORED: true if the currently selected skill uses MOVE-PHASE targeting
+# semantics (reposition skills like Ironclad Advance): cross-shaped destinations
+# validated with walkable/unoccupied rules, highlighted with the MOVE overlay,
+# executed by clicking an empty tile. Add new movement skills here (or give
+# SkillEffect a `move_style_targeting` flag) instead of duplicating this branch.
+func _selected_skill_is_move_style() -> bool:
+	if selected_skill == null or selected_skill.effects.is_empty():
+		return false
+	for effect in selected_skill.effects:
+		if effect is IroncladAdvanceEffect:
+			return true
+	return false
+
+# RESTORED: reuses _clear_highlight + grid_layer + HIGHLIGHT_ATLAS_COORDS —
+# identical look to _highlight_available_moves(), never the attack overlay.
+func _highlight_move_style_targets(actor: Actor) -> void:
+	_clear_highlight()
+	var actor_cell = tile_map.local_to_map(tile_map.to_local(actor.global_position))
+	for effect in selected_skill.effects:
+		if effect.has_method("get_valid_targets") and effect.has_method("highlight_targets"):
+			var cells: Array[Vector2i] = effect.get_valid_targets(actor, actor_cell, self)
+			effect.highlight_targets(cells, self)
 
 func _execute_skill(attacker: Actor, target: Actor, skill: SkillData) -> void:
 	if skill.blocked_by_disarm and not _can_actor_attack(attacker):
@@ -317,6 +397,40 @@ func _execute_skill(attacker: Actor, target: Actor, skill: SkillData) -> void:
 	for effect in skill.effects:
 		if effect.has_method("execute"):
 			await effect.execute(attacker, target, skill, self)
+
+# MARK: - Overwatch (reaction stance) — RESTORED
+var overwatch_watchers: Array[Dictionary] = []
+
+func add_overwatch_watcher(actor: Actor, skill: SkillData, effect: SkillEffect) -> void:
+	overwatch_watchers.append({"actor": actor, "skill": skill, "effect": effect, "fired": false})
+	actor.put_skill_on_cooldown(skill)  # CD 2; если не выстрелит — урежем до 1 при истечении
+	print("🏹 %s enters Overwatch stance!" % actor.name)
+
+func _is_cell_in_skill_pattern(watcher: Actor, skill: SkillData, cell: Vector2i) -> bool:
+	if skill.attack_pattern == null: return false
+	var w_cell := tile_map.local_to_map(tile_map.to_local(watcher.global_position))
+	for offset in skill.attack_pattern.relative_cells:
+		if w_cell + offset == cell: return true
+	return false
+
+func resolve_overwatch_reactions(mover: Actor, destination_global: Vector2) -> void:
+	if overwatch_watchers.is_empty(): return
+	var dest_cell := tile_map.local_to_map(tile_map.to_local(destination_global))
+	for w in overwatch_watchers.duplicate():
+		var watcher: Actor = w["actor"]
+		if not is_instance_valid(watcher) or watcher.is_dead or watcher == mover: continue
+		if watcher.is_friendly == mover.is_friendly: continue
+		if not _is_cell_in_skill_pattern(watcher, w["skill"], dest_cell): continue
+		w["fired"] = true
+		overwatch_watchers.erase(w)  # стойка одноразовая
+		await w["effect"].react(watcher, mover, self)
+
+func _expire_overwatch_for(actor: Actor) -> void:
+	for w in overwatch_watchers.duplicate():
+		if w["actor"] == actor:
+			overwatch_watchers.erase(w)
+			if not w["fired"]:
+				actor.current_cooldowns[w["skill"].display_name] = 1  # не выстрелил → CD 1
 
 # MARK: - Combat Resolution Helper
 func _resolve_attack(attacker: Actor, target: Actor) -> void:
@@ -622,12 +736,12 @@ func _check_win_conditions() -> void:
 func highlight_actor_from_queue(actor: Actor) -> void:
 	if not actor or not grid_layer or not tile_map:
 		return
-	
+
 	_clear_queue_highlight()
-	
+
 	var cell = tile_map.local_to_map(tile_map.to_local(actor.global_position))
 	queue_hover_cell = cell
-	
+
 	# Only draw if we aren't already highlighting this cell for move/attack
 	if not highlighted_cells.has(cell):
 		grid_layer.set_cell(cell, _get_valid_source_id(), QUEUE_HOVER_ATLAS)
