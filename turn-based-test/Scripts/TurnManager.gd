@@ -34,7 +34,7 @@ const ATTACK_ATLAS_COORDS = Vector2i(1, 0)
 
 # MARK: - Queue Hover Highlight
 var queue_hover_cell: Vector2i = Vector2i(-1, -1)
-const QUEUE_HOVER_ATLAS = Vector2i(2, 0)
+const QUEUE_HOVER_ATLAS = Vector2i(0, 1)
 
 # MARK: - Phase State
 enum Phase { MOVE, ATTACK }
@@ -691,10 +691,12 @@ func _create_end_turn_button() -> void:
 	end_turn_button = Button.new()
 	end_turn_button.text = "End Turn"
 	end_turn_button.size = Vector2(120, 40)
+	
 	end_turn_button.anchor_left = 1.0; end_turn_button.anchor_right = 1.0
 	end_turn_button.anchor_top = 1.0; end_turn_button.anchor_bottom = 1.0
 	end_turn_button.offset_left = -140; end_turn_button.offset_right = -20
-	end_turn_button.offset_top = -60; end_turn_button.offset_bottom = -20
+	end_turn_button.offset_top = -244; end_turn_button.offset_bottom = -20
+	end_turn_button.offset_bottom = -204  # 184 + 20
 	end_turn_button.pressed.connect(_on_end_turn_button_pressed)
 	ui_layer.add_child(end_turn_button)
 

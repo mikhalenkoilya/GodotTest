@@ -256,6 +256,9 @@ texture = ExtResource("5_i7141")
 texture_region_size = Vector2i(32, 32)
 0:0/0 = 0
 1:0/0 = 0
+0:1/next_alternative_id = 2
+0:1/0 = 0
+1:1/0 = 0
 
 [sub_resource type="TileSet" id="TileSet_81scy"]
 tile_size = Vector2i(32, 32)
