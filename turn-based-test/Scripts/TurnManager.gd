@@ -365,21 +365,18 @@ func _on_skill_selected(skill: SkillData) -> void:
 		# keep their move-phase highlighting when re-selected mid-attack phase.
 		_switch_to_attack_phase()
 
-# RESTORED: true if the currently selected skill uses MOVE-PHASE targeting
-# semantics (reposition skills like Ironclad Advance): cross-shaped destinations
-# validated with walkable/unoccupied rules, highlighted with the MOVE overlay,
-# executed by clicking an empty tile. Add new movement skills here (or give
-# SkillEffect a `move_style_targeting` flag) instead of duplicating this branch.
+
 func _selected_skill_is_move_style() -> bool:
-	if selected_skill == null or selected_skill.effects.is_empty():
+	return is_move_style_skill(selected_skill)
+
+func is_move_style_skill(skill: SkillData) -> bool:
+	if skill == null or skill.effects.is_empty():
 		return false
-	for effect in selected_skill.effects:
+	for effect in skill.effects:
 		if effect is IroncladAdvanceEffect:
 			return true
 	return false
 
-# RESTORED: reuses _clear_highlight + grid_layer + HIGHLIGHT_ATLAS_COORDS —
-# identical look to _highlight_available_moves(), never the attack overlay.
 func _highlight_move_style_targets(actor: Actor) -> void:
 	_clear_highlight()
 	var actor_cell = tile_map.local_to_map(tile_map.to_local(actor.global_position))
@@ -397,6 +394,27 @@ func _execute_skill(attacker: Actor, target: Actor, skill: SkillData) -> void:
 	for effect in skill.effects:
 		if effect.has_method("execute"):
 			await effect.execute(attacker, target, skill, self)
+
+# MARK: - AI Skill Execution
+const AI_NO_DESTINATION := Vector2i(-99999, -99999)
+
+# Shared execution path for computer-controlled actors (EnemyAI). Mirrors the
+# player's click flow exactly:
+#  • move-style skills receive the destination via skill metadata and take
+#    their cooldown HERE (same as the player's move-style click branch);
+#  • stances (requires_target = false, e.g. Overwatch) manage their OWN
+#    cooldown inside the effect (add_overwatch_watcher) — never double-apply;
+#  • targeted skills take their cooldown HERE.
+func execute_skill_for_ai(actor: Actor, skill: SkillData, target: Actor = null, destination_cell: Vector2i = AI_NO_DESTINATION) -> void:
+	if actor == null or skill == null or actor.is_dead:
+		return
+	var move_style := is_move_style_skill(skill)
+	if move_style and destination_cell != AI_NO_DESTINATION:
+		skill.set_meta("ironclad_destination", destination_cell)
+	await _execute_skill(actor, target, skill)
+	if move_style or skill.requires_target:
+		actor.put_skill_on_cooldown(skill)
+
 
 # MARK: - Overwatch (reaction stance) — RESTORED
 var overwatch_watchers: Array[Dictionary] = []
@@ -453,59 +471,12 @@ func _resolve_attack(attacker: Actor, target: Actor) -> void:
 func _execute_ai_turn(actor: Actor) -> void:
 	if not _can_actor_act(actor):
 		return
-
-	var target_player: Actor = null
-	if actor.taunt_source != null and is_instance_valid(actor.taunt_source) and not actor.taunt_source.is_dead:
-		target_player = actor.taunt_source
-		print("🗣️ %s is TAUNTED by %s and will prioritize them!" % [actor.name, actor.taunt_source.name])
-	else:
-		actor.taunt_source = null
-		target_player = _find_closest_friendly(actor)
-
-	if not target_player: return
-
-	var ai_cell = tile_map.local_to_map(tile_map.to_local(actor.global_position))
-	var user_cell = tile_map.local_to_map(tile_map.to_local(target_player.global_position))
-	var can_attack_now = _is_cell_in_attack_pattern(ai_cell, user_cell, actor)
-
-	if not can_attack_now and _can_actor_move(actor):
-		var move_range = actor.class_data.move_range
-		if actor.has_method("get_effective_move_range"):
-			move_range = actor.get_effective_move_range()
-		elif actor.get("is_rooted"):
-			move_range = 0
-
-		var ai_reachable = _calculate_reachable_cells(ai_cell, move_range)
-		var best_cell = ai_cell
-		var best_score = -99999
-
-		for cell in ai_reachable:
-			var can_attack = _is_cell_in_attack_pattern(cell, user_cell, actor)
-			var dist = abs(user_cell.x - cell.x) + abs(user_cell.y - cell.y)
-
-			var score = 0
-			if can_attack:
-				if actor.taunt_source != null:
-					score = 2000 - dist
-				else:
-					score = 1000 + dist
-			else:
-				score = -dist
-
-			if score > best_score:
-				best_score = score
-				best_cell = cell
-
-		if best_cell != ai_cell:
-			print("🤖 %s moving to %s" % [actor.name, best_cell])
-			await _try_move_actor_direct(actor, best_cell)
-			ai_cell = tile_map.local_to_map(tile_map.to_local(actor.global_position))
-			user_cell = tile_map.local_to_map(tile_map.to_local(target_player.global_position))
-
-	if _is_cell_in_attack_pattern(ai_cell, user_cell, actor) and _can_actor_attack(actor):
-		print("🤖 %s атакует %s" % [actor.name, target_player.name])
-		await _resolve_attack(actor, target_player)
-
+	# Decision layer lives in EnemyAI (Scripts/enemy_ai.gd): it picks the best
+	# (position, skill / basic attack, target) bundle and executes it through
+	# the same helpers the player flow uses. Taunted actors keep the legacy
+	# forced-engagement behavior (handled inside EnemyAI.take_turn).
+	await EnemyAI.new().take_turn(actor, self)
+	
 func _find_closest_friendly(enemy: Actor) -> Actor:
 	var closest: Actor = null
 	var min_dist = 99999

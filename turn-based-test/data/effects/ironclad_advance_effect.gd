@@ -201,8 +201,11 @@ func recalc_armor(actor: Actor) -> void:
 	for mod in actor.stat_modifiers:
 		if mod.stat == StatModifier.Stat.ARMOR:
 			mods_sum += mod.value
-	actor.armor_base = actor.current_armor - mods_sum  # reconstruct pristine base
-	actor.current_armor = actor.armor_base + mods_sum  # effective = base + modifiers
+	# ✅ FIX: effective armor is ALWAYS rebuilt from the pristine base + active
+	# modifiers (same formula as rebuild_armor). The previous version derived
+	# armor_base FROM current_armor, which made apply_buff a no-op (+0 instead
+	# of +15) and caused a -15 armor drift when the buff expired.
+	actor.current_armor = actor.armor_base + mods_sum
 
 
 # Expiry wiring: the buff must die at the START of the owner's NEXT turn.

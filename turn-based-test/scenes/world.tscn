@@ -287,6 +287,7 @@ script = ExtResource("2_w7kh3")
 tile_set = SubResource("TileSet_qfnet")
 
 [node name="GridLayer" type="TileMapLayer" parent="Tiles" unique_id=1130206175]
+position = Vector2(-1, 1)
 tile_set = SubResource("TileSet_81scy")
 
 [node name="BackGroundLayer" type="TileMapLayer" parent="Tiles" unique_id=1338961966]
@@ -309,10 +310,10 @@ position = Vector2(13, 116)
 position = Vector2(14, 178)
 
 [node name="EnemySpawnPoint_0" type="Marker2D" parent="." unique_id=1192132513]
-position = Vector2(80, 79)
+position = Vector2(240, 81)
 
 [node name="EnemySpawnPoint_1" type="Marker2D" parent="." unique_id=1442240653]
-position = Vector2(110, 80)
+position = Vector2(239, 142)
 
 [node name="EnemySpawnPoint_2" type="Marker2D" parent="." unique_id=379652055]
 position = Vector2(239, 176)

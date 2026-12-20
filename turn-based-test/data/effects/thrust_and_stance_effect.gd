@@ -17,7 +17,11 @@ func execute(attacker: Actor, target: Actor, skill_data: SkillData, turn_manager
 
 	if turn_manager != null and skill_data != null:
 		var tile_map: TileMapLayer = turn_manager.get("tile_map")
-		var enemies: Array = turn_manager.get("enemy_actors") if turn_manager.get("enemy_actors") != null else []
+				# ✅ Faction-aware target pool: the OPPOSING team relative to the
+		# attacker. AI-controlled Hoplomachus must hit player units, never
+		# its own allies (previously hardcoded to enemy_actors).
+		var pool = turn_manager.get("enemy_actors") if attacker.is_friendly else turn_manager.get("friendly_actors")
+		var enemies: Array = pool if pool != null else []
 
 		if tile_map != null:
 			var origin_cell := tile_map.local_to_map(tile_map.to_local(attacker.global_position))

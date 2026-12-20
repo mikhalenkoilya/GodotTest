@@ -13,4 +13,5 @@ cooldown = 3
 cast_range = 3
 attack_pattern = ExtResource("3_shape")
 effects = Array[ExtResource("1_no2h3")]([ExtResource("2_effect")])
+blocked_by_disarm = false
 metadata/_custom_type_script = "uid://cqmosy6l3e36c"

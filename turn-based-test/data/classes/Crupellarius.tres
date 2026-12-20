@@ -5,6 +5,7 @@
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="2_sxf7w"]
 [ext_resource type="SpriteFrames" uid="uid://bywsnduprwm76" path="res://data/abilities/warrior.res" id="4_qr85a"]
 [ext_resource type="Texture2D" uid="uid://d2t6pjv3o56xi" path="res://ART/Crup.png" id="5_qr85a"]
+[ext_resource type="Resource" uid="uid://crupellarius_advance" path="res://data/skills/ironclad_advance.tres" id="6_ironclad"]
 
 [resource]
 script = ExtResource("1_noi7j")
@@ -17,4 +18,6 @@ max_armor = 35
 attack_pattern = ExtResource("1_s478x")
 sprite_texture = ExtResource("5_qr85a")
 sprite_frames = ExtResource("4_qr85a")
+skills = Array[ExtResource("2_sxf7w")]([ExtResource("6_ironclad")])
+immune_to_forced_movement = true
 metadata/_custom_type_script = "uid://b217idjjy25pn"
