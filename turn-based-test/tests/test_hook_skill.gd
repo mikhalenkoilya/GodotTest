@@ -17,6 +17,7 @@ class MockTileMapLayer:
 	func set_tile(cell: Vector2i, data: TileData) -> void:
 		cells[cell] = data
 
+	@warning_ignore("native_method_override")
 	func get_cell_tile_data(cell: Vector2i) -> TileData:
 		return cells.get(cell)
 
@@ -42,6 +43,9 @@ class MockTurnManager:
 
 func _make_fixture():
 	var tm_map = MockTileMapLayer.new()
+	var ts := TileSet.new()
+	ts.tile_size = Vector2i(16, 16)
+	tm_map.tile_set = ts
 	add_child(tm_map)
 	var tm = MockTurnManager.new()
 	tm.tile_map = tm_map

@@ -5,7 +5,7 @@ extends SkillEffect
 @export var applies_status: StatusEffect = null # ⚠️ MUST BE EMPTY IN INSPECTOR TO PREVENT ROOT
 
 func execute(attacker: Actor, target: Actor, skill_data: SkillData, turn_manager: Node) -> void:
-	if not target or target.is_dead:
+	if not is_instance_valid(target) or target.is_dead:
 		print("❌ Hook failed: Target is null or dead")
 		return
 
@@ -14,7 +14,7 @@ func execute(attacker: Actor, target: Actor, skill_data: SkillData, turn_manager
 		var raw_damage = int(attacker.class_data.attack_damage * damage_multiplier)
 		print("🪝 Hook dealing %d damage to %s" % [raw_damage, target.name])
 		await target.take_damage(raw_damage, 0.0, applies_status)
-		if target.is_dead:
+		if not is_instance_valid(target) or target.is_dead:
 			print("❌ Hook failed: Target died from damage")
 			return
 

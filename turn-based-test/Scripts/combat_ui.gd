@@ -38,6 +38,7 @@ func _ready() -> void:
 
 	_build_bottom_bar()          # stats + skills at the bottom
 	_create_turn_queue_panel()   # queue at the top
+	SkillTooltip.install(self)
 
 # Camera reads this to know where the free "field band" is
 func get_ui_margins() -> Vector2:

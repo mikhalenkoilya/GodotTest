@@ -69,7 +69,7 @@ func _make_fixture() -> Dictionary:
 	add_child_autofree(tm)
 
 	var effect := IroncladAdvanceEffect.new()
-	add_child_autofree(effect)
+	autofree(effect)   # Resource → autofree, not add_child_autofree
 
 	return {"caster": caster, "blocker": blocker, "tm": tm, "effect": effect}
 
@@ -102,7 +102,8 @@ func test_blocked_arm_truncates_tiles_beyond() -> void:
 func test_wall_blocks_and_root_prevents_targets() -> void:
 	var f := _make_fixture()
 	var origin := Vector2i(5, 5)
-	f["tm"].walls = [origin + Vector2i.RIGHT]
+	var wall_cells: Array[Vector2i] = [origin + Vector2i.RIGHT]
+	f["tm"].walls = wall_cells
 	var targets: Array[Vector2i] = f["effect"].get_valid_targets(f["caster"], origin, f["tm"])
 	assert_false(origin + Vector2i.RIGHT in targets, "wall tile invalid")
 	assert_false(origin + Vector2i.RIGHT * 2 in targets, "beyond wall invalid")

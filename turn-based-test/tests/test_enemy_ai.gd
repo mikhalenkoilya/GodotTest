@@ -48,9 +48,11 @@ func before_each() -> void:
 
 func after_each() -> void:
 	for i in range(_nodes.size() - 1, -1, -1):
-		var n = _nodes[i]
+		var n: Node = _nodes[i]
 		if is_instance_valid(n) and not n.is_queued_for_deletion():
-			n.free()
+			if n.is_in_group("turn_manager"):
+				n.remove_from_group("turn_manager")
+			n.queue_free()
 	_nodes = []
 
 func _make_tm() -> Node:

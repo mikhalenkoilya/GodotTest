@@ -8,6 +8,7 @@ signal movement_started(actor: Actor, destination_global: Vector2)
 @export var is_friendly: bool = true
 @export var class_sprite_frames: SpriteFrames
 @export var attack_pattern: AttackPattern
+@export var show_bars: bool = true          # HP + Armor bars under the unit
 
 @onready var sprite: AnimatedSprite2D = get_node_or_null("AnimatedSprite2D")
 
@@ -118,6 +119,11 @@ func _ready() -> void:
 	_update_visuals()
 	if sprite and not sprite.is_playing():
 		sprite.play("idle")
+
+	if show_bars and not has_node("UnitBars"):
+		var bars := UnitBars.new()
+		bars.name = "UnitBars"
+		add_child(bars)
 
 func can_move() -> bool:
 	return not (is_stunned or is_rooted)
@@ -252,6 +258,21 @@ func _update_visuals() -> void:
 	if sprite:
 		sprite.modulate = FRIENDLY_COLOR if is_friendly else ENEMY_COLOR
 		sprite.flip_h = not is_friendly
+
+
+func _first_frame_texture() -> Texture2D:
+	if sprite == null or sprite.sprite_frames == null:
+		return null
+	var frames: SpriteFrames = sprite.sprite_frames
+	var anim: StringName = sprite.animation
+	if not frames.has_animation(anim) or frames.get_frame_count(anim) == 0:
+		var names: PackedStringArray = frames.get_animation_names()
+		if names.is_empty():
+			return null
+		anim = StringName(names[0])
+		if frames.get_frame_count(anim) == 0:
+			return null
+	return frames.get_frame_texture(anim, 0)
 
 # --- Cooldown Management ---
 func reduce_cooldowns() -> void:

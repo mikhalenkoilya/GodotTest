@@ -10,7 +10,7 @@ extends SkillEffect
 @export var knockback_distance: int = 1
 
 func execute(attacker: Actor, target: Actor, _skill_data: SkillData, turn_manager: Node) -> void:
-	if not attacker or not target or target.is_dead:
+	if not is_instance_valid(attacker) or not is_instance_valid(target) or target.is_dead:
 		return
 
 	# 1. The bash itself — await so hit/death animations resolve before movement.
@@ -18,7 +18,7 @@ func execute(attacker: Actor, target: Actor, _skill_data: SkillData, turn_manage
 	var raw_damage: int = int(atk * damage_multiplier)
 	await target.take_damage(raw_damage, armor_bypass_percent, null)
 
-	if target.is_dead:
+	if not is_instance_valid(target) or target.is_dead:
 		return
 
 	# 2. Knockback: push 1 tile straight along the attacker -> target axis.
