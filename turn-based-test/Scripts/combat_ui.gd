@@ -145,13 +145,13 @@ func _on_queue_icon_unhovered() -> void:
 		turn_manager._clear_queue_highlight()
 
 func _build_action_dock() -> void:
-	dock = PanelContainer.new()
-	dock.name = "ActionDock"
-	dock.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	dock.offset_left = DOCK_MARGIN
-	dock.offset_right = DOCK_MARGIN + DOCK_WIDTH
-	dock.offset_top = -DOCK_MARGIN - DOCK_HEIGHT
-	dock.offset_bottom = -DOCK_MARGIN
+	vs_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	var band_bottom := -DOCK_MARGIN - DOCK_HEIGHT - 8.0
+	var band_mid := band_bottom - UnitCard.CARD_SIZE.y * 0.5
+	vs_label.offset_top = band_mid - 20.0
+	vs_label.offset_bottom = band_mid + 20.0
+	vs_label.offset_left = -30.0
+	vs_label.offset_right = 30.0
 	$UIContainer.add_child(dock)
 
 	var sb := StyleBoxFlat.new()
@@ -242,37 +242,35 @@ func _on_end_turn_pressed() -> void:
 
 func _set_target_presented(presented: bool) -> void:
 	_cards_shifted = presented
-	var viewport_width := get_viewport().get_visible_rect().size.x
-	var center_x := viewport_width * 0.5
-	var gap := 16.0  # Расстояние между карточками для таблички VS
-
-	# Если презентация активна — едем в центр, иначе — возвращаемся на базы
-	var p_left := (center_x - UnitCard.CARD_SIZE.x - gap) if presented else DOCK_MARGIN
-	var t_left := (center_x + gap) if presented else (-DOCK_MARGIN - UnitCard.CARD_SIZE.x)
-
+	var vp_w := $UIContainer.size.x   # ← координатное пространство UI (надёжнее viewport)
+	var center_x := vp_w * 0.5
+	var gap := 16.0
 	var w := UnitCard.CARD_SIZE.x
 
-	# Завершаем предыдущий tween, чтобы не было конфликтов анимаций
+	# ЛЕВАЯ карточка (PRESET_BOTTOM_LEFT): offset_left = абсолютный X
+	var p_left := (center_x - w - gap) if presented else DOCK_MARGIN
+
+	# 🆕 ПРАВАЯ карточка (PRESET_BOTTOM_RIGHT): offset считается ОТ ПРАВОГО КРАЯ,
+	# поэтому абсолютный X превращаем в отрицательный offset: abs_x - vp_w
+	var t_left := (center_x + gap - vp_w) if presented else (-DOCK_MARGIN - w)
+
 	if _card_slide_tween and _card_slide_tween.is_valid():
 		_card_slide_tween.kill()
-	
 	_card_slide_tween = create_tween().set_parallel(true) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	
-	# Двигаем карточки к центру
 	_card_slide_tween.tween_property(player_card, "offset_left", p_left, 0.25)
 	_card_slide_tween.tween_property(player_card, "offset_right", p_left + w, 0.25)
 	_card_slide_tween.tween_property(target_card, "offset_left", t_left, 0.25)
 	_card_slide_tween.tween_property(target_card, "offset_right", t_left + w, 0.25)
 
-	# Табличка VS появляется ровно по центру
 	vs_label.visible = presented
 	if presented:
 		vs_label.modulate.a = 0.0
 		vs_label.scale = Vector2(0.5, 0.5)
 		var vt := create_tween().set_parallel(true)
 		vt.tween_property(vs_label, "modulate:a", 1.0, 0.2)
-		vt.tween_property(vs_label, "scale", Vector2(1.0, 1.0), 0.25).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)		
+		vt.tween_property(vs_label, "scale", Vector2.ONE, 0.25) \
+			.set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 func _slide_by(card: Control, dx: float, dur := 0.18) -> void:
 	var t := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
