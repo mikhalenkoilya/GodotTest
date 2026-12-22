@@ -157,6 +157,13 @@ func _hide() -> void:
 # --- resolve which skill a button represents --------------------------------
 
 func _resolve(btn: Button) -> Dictionary:
+	# 🆕 Прямая ссылка через мета-ключ (combat_ui устанавливает его на каждой кнопке)
+	if btn.has_meta("skill_ref"):
+		return {"skill": btn.get_meta("skill_ref"), "basic": false}
+	if btn.has_meta("basic_attack"):
+		return {"skill": null, "basic": true}
+
+	# Fallback: поиск по тексту (для старых кнопок)
 	var text := btn.text.strip_edges()
 	var lookup := _skill_lookup()
 	for skill_name in lookup:

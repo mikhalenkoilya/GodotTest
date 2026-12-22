@@ -42,8 +42,6 @@ var current_phase: Phase = Phase.MOVE
 var is_processing_move: bool = false
 
 # MARK: - UI & Cursors
-var ui_layer: CanvasLayer = null
-var end_turn_button: Button = null
 const CURSOR_SWORD = preload("res://ART/cursors/sword.png")
 const CURSOR_DEFAULT = preload("res://ART/cursors/arrow.png")
 const CURSOR_HOTSPOT = Vector2(16, 16)
@@ -68,7 +66,6 @@ func _ready() -> void:
 		if combat_ui.has_method("bind_turn_manager"):
 			combat_ui.bind_turn_manager(self)
 
-	_create_end_turn_button()
 	for child in get_children():
 		if child is Actor:
 			register_actor(child)
@@ -159,6 +156,8 @@ func _advance_turn() -> void:
 	if current_actor.is_friendly:
 		print("⚔️ Ваш ход: %s (Init: %d)" % [current_actor.name, _get_actor_initiative(current_actor)])
 		turn_changed.emit(true)
+		if combat_ui and combat_ui.has_method("update_phase_indicator"):
+			combat_ui.update_phase_indicator()
 
 		if combat_ui:
 			combat_ui.update_player_stats(current_actor)
@@ -296,7 +295,6 @@ func _handle_left_click(target_cell: Vector2i) -> void:
 		# KEPT from 7b88afa: generic validity gate — normal attacks can no longer
 		# hit enemies outside the highlighted attack range.
 		if not is_valid_target:
-			_complete_actor_turn()
 			return
 
 		var target_enemy = _get_actor_at_cell(target_cell, enemy_actors)
@@ -313,6 +311,8 @@ func _handle_left_click(target_cell: Vector2i) -> void:
 
 func _switch_to_attack_phase() -> void:
 	current_phase = Phase.ATTACK
+	if combat_ui and combat_ui.has_method("update_phase_indicator"):
+		combat_ui.update_phase_indicator()
 	# RESTORED: move-style skills (Ironclad Advance) highlight with the MOVE
 	# overlay and accept clicks on empty destination tiles — never the attack overlay.
 	if _selected_skill_is_move_style():
@@ -334,12 +334,6 @@ func _complete_actor_turn() -> void:
 	Input.set_custom_mouse_cursor(CURSOR_DEFAULT, Input.CURSOR_ARROW, CURSOR_HOTSPOT)
 
 	_advance_turn()
-
-func _on_end_turn_button_pressed() -> void:
-	if not current_actor or not current_actor.is_friendly or is_processing_move:
-		return
-
-	_complete_actor_turn()
 
 # MARK: - Skill Handling
 func _on_basic_attack_selected() -> void:
@@ -390,10 +384,18 @@ func _execute_skill(attacker: Actor, target: Actor, skill: SkillData) -> void:
 		print("🚫 %s cannot execute %s (disarmed)" % [attacker.name, skill.display_name])
 		return
 
+	var presented := target != null and combat_ui != null and combat_ui.has_method("present_attack")
+	if presented:
+		combat_ui.present_attack(attacker, target)
+
 	print("✨ Executing skill: ", skill.display_name)
 	for effect in skill.effects:
 		if effect.has_method("execute"):
 			await effect.execute(attacker, target, skill, self)
+
+	if presented:
+		await get_tree().create_timer(0.5).timeout
+		combat_ui.dismiss_attack_presentation()
 
 # MARK: - AI Skill Execution
 const AI_NO_DESTINATION := Vector2i(-99999, -99999)
@@ -452,6 +454,9 @@ func _expire_overwatch_for(actor: Actor) -> void:
 
 # MARK: - Combat Resolution Helper
 func _resolve_attack(attacker: Actor, target: Actor) -> void:
+	if combat_ui and combat_ui.has_method("present_attack"):
+		combat_ui.present_attack(attacker, target)
+	
 	await attacker.perform_attack(target)
 	await get_tree().create_timer(0.2).timeout
 
@@ -466,6 +471,10 @@ func _resolve_attack(attacker: Actor, target: Actor) -> void:
 		await target.perform_attack(attacker)
 		if is_instance_valid(attacker) and not attacker.is_dead:
 			await attacker.take_damage(target.attack_damage, 0.0, null)
+
+	await get_tree().create_timer(0.45).timeout
+	if combat_ui and combat_ui.has_method("dismiss_attack_presentation"):
+		combat_ui.dismiss_attack_presentation()
 
 # MARK: - AI Logic (Per-Actor)
 func _execute_ai_turn(actor: Actor) -> void:
@@ -652,24 +661,6 @@ func _snap_all_actors_to_grid() -> void:
 		if is_instance_valid(actor):
 			var cell = tile_map.local_to_map(tile_map.to_local(actor.global_position))
 			actor.global_position = tile_map.to_global(tile_map.map_to_local(cell))
-
-# MARK: - UI Helpers
-func _create_end_turn_button() -> void:
-	ui_layer = CanvasLayer.new()
-	ui_layer.layer = 10
-	add_child(ui_layer)
-
-	end_turn_button = Button.new()
-	end_turn_button.text = "End Turn"
-	end_turn_button.size = Vector2(120, 40)
-	
-	end_turn_button.anchor_left = 1.0; end_turn_button.anchor_right = 1.0
-	end_turn_button.anchor_top = 1.0; end_turn_button.anchor_bottom = 1.0
-	end_turn_button.offset_left = -140; end_turn_button.offset_right = -20
-	end_turn_button.offset_top = -244; end_turn_button.offset_bottom = -20
-	end_turn_button.offset_bottom = -204  # 184 + 20
-	end_turn_button.pressed.connect(_on_end_turn_button_pressed)
-	ui_layer.add_child(end_turn_button)
 
 func _update_hover_stats() -> void:
 	if not tile_map: return
