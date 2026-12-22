@@ -9,7 +9,6 @@ const DOCK_MARGIN := 16.0
 const DOCK_HEIGHT := 64.0
 const DOCK_WIDTH := 480.0
 const ICON_BTN := Vector2(48, 48)
-const CARD_GAP_CENTER := 28.0
 
 var turn_manager: Node = null
 var current_actor: Actor = null
@@ -54,6 +53,7 @@ func bind_turn_manager(tm: Node) -> void:
 		tm.turn_queue_changed.connect(_refresh_turn_queue)
 	_refresh_turn_queue()
 
+# MARK: - Turn Queue (no black panel)
 func _create_turn_queue_panel() -> void:
 	turn_queue_panel = PanelContainer.new()
 	turn_queue_panel.name = "TurnQueuePanel"
@@ -144,14 +144,16 @@ func _on_queue_icon_unhovered() -> void:
 	if is_instance_valid(turn_manager) and turn_manager.has_method("_clear_queue_highlight"):
 		turn_manager._clear_queue_highlight()
 
+# MARK: - Action Dock + Cards + VS
 func _build_action_dock() -> void:
-	vs_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	var band_bottom := -DOCK_MARGIN - DOCK_HEIGHT - 8.0
-	var band_mid := band_bottom - UnitCard.CARD_SIZE.y * 0.5
-	vs_label.offset_top = band_mid - 20.0
-	vs_label.offset_bottom = band_mid + 20.0
-	vs_label.offset_left = -30.0
-	vs_label.offset_right = 30.0
+	# 1) Dock
+	dock = PanelContainer.new()
+	dock.name = "ActionDock"
+	dock.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	dock.offset_left = DOCK_MARGIN
+	dock.offset_right = DOCK_MARGIN + DOCK_WIDTH
+	dock.offset_top = -DOCK_MARGIN - DOCK_HEIGHT
+	dock.offset_bottom = -DOCK_MARGIN
 	$UIContainer.add_child(dock)
 
 	var sb := StyleBoxFlat.new()
@@ -191,6 +193,7 @@ func _build_action_dock() -> void:
 	end_turn_button.pressed.connect(_on_end_turn_pressed)
 	row.add_child(end_turn_button)
 
+	# 2) Player card (above the dock)
 	player_card = UnitCard.new()
 	player_card.name = "PlayerCard"
 	player_card.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -200,6 +203,7 @@ func _build_action_dock() -> void:
 	player_card.offset_bottom = -DOCK_MARGIN - DOCK_HEIGHT - 8.0
 	$UIContainer.add_child(player_card)
 
+	# 3) Target card (bottom-right, hidden until attack presentation)
 	target_card = UnitCard.new()
 	target_card.name = "TargetCard"
 	target_card.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -210,6 +214,7 @@ func _build_action_dock() -> void:
 	target_card.visible = false
 	$UIContainer.add_child(target_card)
 
+	# 4) VS emblem — centered in the card band
 	vs_label = Label.new()
 	vs_label.name = "VSLabel"
 	vs_label.text = "VS"
@@ -218,11 +223,13 @@ func _build_action_dock() -> void:
 	vs_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	vs_label.add_theme_constant_override("shadow_offset_x", 2)
 	vs_label.add_theme_constant_override("shadow_offset_y", 2)
-	vs_label.set_anchors_preset(Control.PRESET_CENTER) # ← Важно: центрирует по всему экрану
-	vs_label.offset_left = -30.0  # Половина ширины текста
+	vs_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	var band_bottom := -DOCK_MARGIN - DOCK_HEIGHT - 8.0
+	var band_mid: float = band_bottom - UnitCard.CARD_SIZE.y * 0.5
+	vs_label.offset_top = band_mid - 20.0
+	vs_label.offset_bottom = band_mid + 20.0
+	vs_label.offset_left = -30.0
 	vs_label.offset_right = 30.0
-	vs_label.offset_top = -20.0
-	vs_label.offset_bottom = 20.0
 	vs_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vs_label.visible = false
 	$UIContainer.add_child(vs_label)
@@ -230,9 +237,9 @@ func _build_action_dock() -> void:
 func update_phase_indicator() -> void:
 	if not phase_label or not is_instance_valid(turn_manager): return
 	var phase = turn_manager.get("current_phase")
-	if phase == 0:  # Phase.MOVE
+	if phase == 0:
 		phase_label.text = "● MOVE ▸ attack"
-	elif phase == 1:  # Phase.ATTACK
+	elif phase == 1:
 		phase_label.text = "move ▸ ● ATTACK"
 	_refresh_turn_queue()
 
@@ -240,28 +247,32 @@ func _on_end_turn_pressed() -> void:
 	if is_instance_valid(turn_manager) and turn_manager.has_method("request_end_turn"):
 		turn_manager.request_end_turn()
 
+# MARK: - Slide-to-center presentation
 func _set_target_presented(presented: bool) -> void:
 	_cards_shifted = presented
-	var vp_w := $UIContainer.size.x   # ← координатное пространство UI (надёжнее viewport)
-	var center_x := vp_w * 0.5
-	var gap := 16.0
-	var w := UnitCard.CARD_SIZE.x
+	var vp_w: float = get_viewport().get_visible_rect().size.x
+	var center_x: float = vp_w * 0.5
+	var gap := 38.0
+	var w: float = UnitCard.CARD_SIZE.x
 
-	# ЛЕВАЯ карточка (PRESET_BOTTOM_LEFT): offset_left = абсолютный X
-	var p_left := (center_x - w - gap) if presented else DOCK_MARGIN
+	# 🆕 Симметричное позиционирование относительно center_x
+	# Левая карточка: её правый край на center_x - gap/2
+	var p_right: float = center_x - gap * 0.5
+	var p_left: float = p_right - w
 
-	# 🆕 ПРАВАЯ карточка (PRESET_BOTTOM_RIGHT): offset считается ОТ ПРАВОГО КРАЯ,
-	# поэтому абсолютный X превращаем в отрицательный offset: abs_x - vp_w
-	var t_left := (center_x + gap - vp_w) if presented else (-DOCK_MARGIN - w)
+	# Правая карточка: её левый край на center_x + gap/2
+	# В координатах PRESET_BOTTOM_RIGHT: offset = abs_x - vp_w
+	var t_left: float = (center_x + gap * 0.5) - vp_w
+	var t_right: float = t_left + w
 
 	if _card_slide_tween and _card_slide_tween.is_valid():
 		_card_slide_tween.kill()
 	_card_slide_tween = create_tween().set_parallel(true) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	_card_slide_tween.tween_property(player_card, "offset_left", p_left, 0.25)
-	_card_slide_tween.tween_property(player_card, "offset_right", p_left + w, 0.25)
+	_card_slide_tween.tween_property(player_card, "offset_right", p_right, 0.25)
 	_card_slide_tween.tween_property(target_card, "offset_left", t_left, 0.25)
-	_card_slide_tween.tween_property(target_card, "offset_right", t_left + w, 0.25)
+	_card_slide_tween.tween_property(target_card, "offset_right", t_right, 0.25)
 
 	vs_label.visible = presented
 	if presented:
@@ -272,11 +283,7 @@ func _set_target_presented(presented: bool) -> void:
 		vt.tween_property(vs_label, "scale", Vector2.ONE, 0.25) \
 			.set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
-func _slide_by(card: Control, dx: float, dur := 0.18) -> void:
-	var t := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	t.tween_property(card, "offset_left", card.offset_left + dx, dur)
-	t.tween_property(card, "offset_right", card.offset_right + dx, dur)
-
+# MARK: - Player stats / skill buttons
 func update_player_stats(actor: Actor) -> void:
 	current_actor = actor
 	if actor and actor.class_data:
@@ -366,6 +373,7 @@ func _on_skill_pressed(skill: SkillData) -> void:
 	print("🎯 Skill selected: ", skill.display_name)
 	skill_selected.emit(skill)
 
+# MARK: - Target card
 func update_target_stats(target: Actor) -> void:
 	if _attack_presentation_active: return
 	if target == null or not is_instance_valid(target):

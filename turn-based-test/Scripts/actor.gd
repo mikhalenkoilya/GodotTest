@@ -203,6 +203,14 @@ func take_damage(amount: int, armor_bypass_percent: float = 0.0, status_to_apply
 	var total_hp_damage = shield_damage + bypass_damage
 	if total_hp_damage > 0:
 		current_health = maxi(current_health - total_hp_damage, 0)
+		# 🆕 Floating feedback: blue = armor, red = HP, orange = pure bypass
+	if absorbed > 0:
+		DamagePopup.spawn(get_tree(), global_position, "-%d" % absorbed, Color(0.55, 0.7, 0.95))
+	if total_hp_damage > 0:
+		DamagePopup.spawn(get_tree(), global_position, "-%d" % total_hp_damage, Color(1.0, 0.35, 0.3), 20)
+	if bypass_damage > 0 and absorbed == 0:
+		DamagePopup.spawn(get_tree(), global_position, "PIERCE!", Color(1.0, 0.65, 0.2), 13)
+
 
 	print("🛡️ Броня: %d/%d | ❤️ HP: %d/%d" % [current_armor, max_armor, current_health, max_health])
 
@@ -312,6 +320,7 @@ func consume_status_durations() -> void:
 
 func apply_status(status: StatusEffect) -> void:
 	apply_status_effect(status)
+	StatusPopup.spawn(get_tree(), global_position, status.status_name.to_upper())	
 
 func get_effective_move_range() -> int:
 	if is_rooted:
