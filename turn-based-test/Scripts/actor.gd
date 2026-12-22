@@ -79,11 +79,15 @@ func apply_status_effect(status: StatusEffect) -> void:
 			active_statuses[i].duration = new_status.duration
 			print("🔄 Обновлен эффект %s на %s: %d ход(ов)" % [new_status.status_name, name, new_status.duration])
 			_update_status_flags()
+			if not is_dead:
+				StatusPopup.spawn(get_tree(), global_position, new_status.status_name)
 			return
 
 	active_statuses.append(new_status)
 	print("🔗 %s получил эффект: %s на %d ход(ов)" % [name, new_status.status_name, new_status.duration])
 	_update_status_flags()
+	if not is_dead:
+		StatusPopup.spawn(get_tree(), global_position, new_status.status_name)
 
 func update_status_effects() -> void:
 	for i in range(active_statuses.size() - 1, -1, -1):
@@ -191,10 +195,13 @@ func take_damage(amount: int, armor_bypass_percent: float = 0.0, status_to_apply
 	var bypass_damage = int(amount * armor_bypass_percent)
 	var shield_damage = amount - bypass_damage
 
+	# 🆕 FIX: объявлено ДО блока if — видно и внутри, и в попапах ниже
+	var absorbed := 0
+
 	print("⚔️ %s получает %d урона! (Пробивает броню: %d)" % [name, amount, bypass_damage])
 
 	if current_armor > 0 and shield_damage > 0:
-		var absorbed = mini(current_armor, shield_damage)
+		absorbed = mini(current_armor, shield_damage)
 		current_armor -= absorbed
 		# 🆕 Keep the base in sync so buff removal never restores absorbed armor.
 		armor_base = maxi(armor_base - absorbed, 0)
@@ -203,14 +210,14 @@ func take_damage(amount: int, armor_bypass_percent: float = 0.0, status_to_apply
 	var total_hp_damage = shield_damage + bypass_damage
 	if total_hp_damage > 0:
 		current_health = maxi(current_health - total_hp_damage, 0)
-		# 🆕 Floating feedback: blue = armor, red = HP, orange = pure bypass
-	if absorbed > 0:
-		DamagePopup.spawn(get_tree(), global_position, "-%d" % absorbed, Color(0.55, 0.7, 0.95))
-	if total_hp_damage > 0:
-		DamagePopup.spawn(get_tree(), global_position, "-%d" % total_hp_damage, Color(1.0, 0.35, 0.3), 20)
-	if bypass_damage > 0 and absorbed == 0:
-		DamagePopup.spawn(get_tree(), global_position, "PIERCE!", Color(1.0, 0.65, 0.2), 13)
 
+	# 🆕 Floating feedback: синий = броня, красный = HP, оранжевый = пробитие
+	if absorbed > 0:
+		DamagePopup.spawn_armor(get_tree(), global_position, absorbed)
+	if total_hp_damage > 0:
+		DamagePopup.spawn_hp(get_tree(), global_position, total_hp_damage)
+	if bypass_damage > 0:
+		DamagePopup.spawn_bypass(get_tree(), global_position, bypass_damage)
 
 	print("🛡️ Броня: %d/%d | ❤️ HP: %d/%d" % [current_armor, max_armor, current_health, max_health])
 
@@ -319,8 +326,7 @@ func consume_status_durations() -> void:
 	pass
 
 func apply_status(status: StatusEffect) -> void:
-	apply_status_effect(status)
-	StatusPopup.spawn(get_tree(), global_position, status.status_name.to_upper())	
+	apply_status_effect(status) 
 
 func get_effective_move_range() -> int:
 	if is_rooted:

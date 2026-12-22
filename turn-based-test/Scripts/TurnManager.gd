@@ -175,6 +175,10 @@ func _advance_turn() -> void:
 		await _execute_ai_turn(current_actor)
 		_complete_actor_turn()
 
+func request_end_turn() -> void:
+	if current_actor and current_actor.is_friendly and not is_processing_move:
+		_complete_actor_turn()
+		
 # MARK: - Input Handling
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:

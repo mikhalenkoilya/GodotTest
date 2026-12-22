@@ -48,8 +48,9 @@ func _ready() -> void:
 	name_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.7))
 	info.add_child(name_label)
 
-	info.add_child(_make_bar_row(true))
-	info.add_child(_make_bar_row(false))
+	# 🆕 FIX: Armor сверху (первый слой защиты), HP снизу
+	info.add_child(_make_bar_row(false))  # Armor
+	info.add_child(_make_bar_row(true))   # HP
 
 func _make_bar_row(is_hp: bool) -> Control:
 	var container := Control.new()
@@ -60,7 +61,7 @@ func _make_bar_row(is_hp: bool) -> Control:
 	var bar := ProgressBar.new()
 	bar.show_percentage = false
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)  # ← растягивает бар на весь контейнер
+	bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(0.10, 0.10, 0.13, 0.9)
@@ -83,7 +84,7 @@ func _make_bar_row(is_hp: bool) -> Control:
 	val.add_theme_constant_override("shadow_offset_y", 1)
 	val.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	container.add_child(val)
-	val.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)  # ← лейбл поверх всего бара
+	val.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 	if is_hp:
 		hp_bar = bar; hp_label = val

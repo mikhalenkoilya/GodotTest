@@ -232,6 +232,7 @@ func _build_action_dock() -> void:
 	vs_label.offset_right = 30.0
 	vs_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vs_label.visible = false
+	vs_label.pivot_offset = Vector2(30.0, 20.0)
 	$UIContainer.add_child(vs_label)
 
 func update_phase_indicator() -> void:
@@ -255,15 +256,12 @@ func _set_target_presented(presented: bool) -> void:
 	var gap := 38.0
 	var w: float = UnitCard.CARD_SIZE.x
 
-	# 🆕 Симметричное позиционирование относительно center_x
-	# Левая карточка: её правый край на center_x - gap/2
-	var p_right: float = center_x - gap * 0.5
-	var p_left: float = p_right - w
+	# 🆕 FIX: тернарный оператор — home-позиции при presented=false
+	var p_left: float = (center_x - gap * 0.5 - w) if presented else DOCK_MARGIN
+	var p_right: float = (center_x - gap * 0.5) if presented else (DOCK_MARGIN + w)
 
-	# Правая карточка: её левый край на center_x + gap/2
-	# В координатах PRESET_BOTTOM_RIGHT: offset = abs_x - vp_w
-	var t_left: float = (center_x + gap * 0.5) - vp_w
-	var t_right: float = t_left + w
+	var t_left: float = ((center_x + gap * 0.5) - vp_w) if presented else (-DOCK_MARGIN - w)
+	var t_right: float = (t_left + w) if presented else (-DOCK_MARGIN)
 
 	if _card_slide_tween and _card_slide_tween.is_valid():
 		_card_slide_tween.kill()
