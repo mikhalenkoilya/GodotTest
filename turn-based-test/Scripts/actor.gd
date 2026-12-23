@@ -35,8 +35,8 @@ var armor_base: int = 0
 var stat_modifiers: Array[IroncladAdvanceEffect.StatModifier] = []
 var _ironclad_expiry_callable: Callable = Callable()
 
-const FRIENDLY_COLOR = Color(0.35, 0.75, 1.0)
-const ENEMY_COLOR = Color(1.0, 0.35, 0.35)
+const FRIENDLY_COLOR = Color("#38BDF8") # Cool Blue
+const ENEMY_COLOR = Color("#EF4444")    # Warm Red
 
 var max_health: int:
 	get: return class_data.max_hp if class_data else 100

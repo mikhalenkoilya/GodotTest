@@ -38,13 +38,17 @@ var squad_classes: Array[String] = [
 	"res://data/classes/Thraex.tres"
 ]
 
-# 🔄 NEW: Generate a random squad of enemies
+func generate_random_unique_squad(count: int) -> Array[String]:
+	var pool: Array[String] = available_classes.duplicate()
+	pool.shuffle()
+	var squad: Array[String] = []
+	for i in range(min(count, pool.size())):
+		squad.append(pool[i])
+	return squad
+
+# 🔄 Enemy generation now uses the same no-duplicates rule
 func generate_random_enemy_squad(count: int = 3) -> Array[String]:
-	var random_squad: Array[String] = []
-	for i in range(count):
-		var random_idx = randi() % available_classes.size()
-		random_squad.append(available_classes[random_idx])
-	return random_squad
+	return generate_random_unique_squad(count)
 
 # Get the ClassData resource for a specific squad slot
 func get_class_data(slot_index: int) -> ClassData:

@@ -12,18 +12,19 @@ var armor_bar: ProgressBar
 var armor_label: Label
 var _hp_fill := StyleBoxFlat.new()
 var _armor_fill := StyleBoxFlat.new()
+var _sb: StyleBoxFlat # 🆕 Stored reference for dynamic border updates
 
 func _ready() -> void:
 	custom_minimum_size = CARD_SIZE
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.06, 0.05, 0.04, 0.72)
-	sb.border_color = Color(0.72, 0.55, 0.25, 0.75)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(8)
-	sb.set_content_margin_all(10)
-	add_theme_stylebox_override("panel", sb)
+	_sb = StyleBoxFlat.new()
+	_sb.bg_color = Color(0.06, 0.05, 0.04, 0.72)
+	_sb.border_color = Color(0.72, 0.55, 0.25, 0.75) # Default fallback
+	_sb.set_border_width_all(3)                      # 🆕 3px border
+	_sb.set_corner_radius_all(3)                     # 🆕 3px corner radius
+	_sb.set_content_margin_all(10)
+	add_theme_stylebox_override("panel", _sb)
 
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -48,7 +49,7 @@ func _ready() -> void:
 	name_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.7))
 	info.add_child(name_label)
 
-	# 🆕 FIX: Armor сверху (первый слой защиты), HP снизу
+	# Armor on top, HP on bottom
 	info.add_child(_make_bar_row(false))  # Armor
 	info.add_child(_make_bar_row(true))   # HP
 
@@ -98,6 +99,11 @@ func bind(actor: Actor) -> void:
 	name_label.text = actor.class_data.display_name if actor.class_data else actor.name
 	if actor.class_data and actor.class_data.sprite_texture:
 		portrait.texture = actor.class_data.sprite_texture
+	
+	# 🆕 Update border color based on faction
+	if _sb:
+		_sb.border_color = Color("#38BDF8") if actor.is_friendly else Color("#EF4444")
+	
 	refresh()
 
 func refresh() -> void:

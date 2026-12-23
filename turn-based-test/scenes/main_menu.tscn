@@ -28,13 +28,13 @@ offset_transform_enabled = true
 theme_override_constants/separation = 20
 alignment = 1
 
-[node name="CompanyButton" type="Button" parent="MainMenuContainer" unique_id=89647039]
+[node name="QuickBattleButton" type="Button" parent="MainMenuContainer" unique_id=89647039]
 layout_mode = 2
-text = "Company"
+text = "Quick Battle"
 
-[node name="FastBattleButton" type="Button" parent="MainMenuContainer" unique_id=1040058623]
+[node name="SetBattleButton" type="Button" parent="MainMenuContainer" unique_id=1040058623]
 layout_mode = 2
-text = "Fast battle"
+text = "Set Battle"
 
 [node name="OptionsButton" type="Button" parent="MainMenuContainer" unique_id=1060118298]
 layout_mode = 2
@@ -63,9 +63,9 @@ vertical_alignment = 1
 layout_mode = 2
 text = "Back"
 
-[connection signal="pressed" from="MainMenuContainer/CompanyButton" to="." method="_on_company_pressed"]
-[connection signal="pressed" from="MainMenuContainer/CompanyButton" to="." method="_on_company_button_pressed"]
-[connection signal="pressed" from="MainMenuContainer/FastBattleButton" to="." method="_on_fast_battle_button_pressed"]
+[connection signal="pressed" from="MainMenuContainer/QuickBattleButton" to="." method="_on_company_pressed"]
+[connection signal="pressed" from="MainMenuContainer/QuickBattleButton" to="." method="_on_company_button_pressed"]
+[connection signal="pressed" from="MainMenuContainer/SetBattleButton" to="." method="_on_fast_battle_button_pressed"]
 [connection signal="pressed" from="MainMenuContainer/OptionsButton" to="." method="_on_options_button_pressed"]
 [connection signal="pressed" from="MainMenuContainer/ExitButton" to="." method="_on_exit_button_pressed"]
 [connection signal="pressed" from="OptionsContainer/BackButton" to="." method="_on_back_button_pressed"]
