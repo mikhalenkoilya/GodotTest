@@ -26,6 +26,7 @@ var phase_label: Label = null
 var _cards_shifted := false
 var _attack_presentation_active := false
 var _card_slide_tween: Tween = null
+var _enemy_turn_active := false
 
 func get_ui_margins() -> Vector2:
 	return Vector2(QUEUE_PANEL_HEIGHT, DOCK_MARGIN + DOCK_HEIGHT + 8.0 + UnitCard.CARD_SIZE.y + 16.0)
@@ -234,6 +235,7 @@ func _build_action_dock() -> void:
 	vs_label.visible = false
 	vs_label.pivot_offset = Vector2(30.0, 20.0)
 	$UIContainer.add_child(vs_label)
+	player_card.visible = false   
 
 func update_phase_indicator() -> void:
 	if not phase_label or not is_instance_valid(turn_manager): return
@@ -284,6 +286,10 @@ func _set_target_presented(presented: bool) -> void:
 # MARK: - Player stats / skill buttons
 func update_player_stats(actor: Actor) -> void:
 	current_actor = actor
+	_enemy_turn_active = false
+	player_card.visible = true           # 🆕 карточка игрока снова видна
+	if not _attack_presentation_active:
+		target_card.visible = false
 	if actor and actor.class_data:
 		player_card.bind(actor)
 		skill_container.visible = true
@@ -373,7 +379,7 @@ func _on_skill_pressed(skill: SkillData) -> void:
 
 # MARK: - Target card
 func update_target_stats(target: Actor) -> void:
-	if _attack_presentation_active: return
+	if _attack_presentation_active or _enemy_turn_active: return
 	if target == null or not is_instance_valid(target):
 		clear_target_stats(); return
 	target_card.bind(target)
@@ -383,7 +389,7 @@ func update_target_stats(target: Actor) -> void:
 		create_tween().tween_property(target_card, "modulate:a", 1.0, 0.15)
 
 func clear_target_stats() -> void:
-	if _attack_presentation_active: return
+	if _attack_presentation_active or _enemy_turn_active: return
 	if target_card.visible:
 		var t := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 		t.tween_property(target_card, "modulate:a", 0.0, 0.12)
@@ -395,6 +401,7 @@ func present_attack(attacker: Actor, target: Actor) -> void:
 	var enemy_unit: Actor = target if attacker.is_friendly else attacker
 	if not is_instance_valid(friendly_unit) or not is_instance_valid(enemy_unit): return
 	_attack_presentation_active = true
+	player_card.visible = true           # 🆕 на время VS-слайда показываем союзника
 	player_card.bind(friendly_unit)
 	target_card.bind(enemy_unit)
 	target_card.visible = true
@@ -406,4 +413,23 @@ func dismiss_attack_presentation() -> void:
 	_attack_presentation_active = false
 	_set_target_presented(false)
 	await get_tree().create_timer(0.2).timeout
-	target_card.visible = false
+	if _enemy_turn_active and is_instance_valid(current_actor):
+		player_card.visible = false      # 🆕 враг ещё ходит — карточка игрока скрыта
+		target_card.bind(current_actor)
+		target_card.visible = true
+		target_card.modulate.a = 1.0
+	else:
+		target_card.visible = false
+
+func show_enemy_turn(actor: Actor) -> void:
+	current_actor = actor
+	_enemy_turn_active = true
+	player_card.visible = false          # 🆕 пустая карточка игрока не нужна
+	skill_container.visible = false
+	end_turn_button.disabled = true
+	phase_label.text = "🤖 ENEMY TURN"
+	_refresh_turn_queue()
+	if not _attack_presentation_active:
+		target_card.bind(actor)
+		target_card.visible = true
+		target_card.modulate.a = 1.0

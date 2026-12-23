@@ -171,6 +171,9 @@ func _advance_turn() -> void:
 	else:
 		print("🤖 Ход врага: %s (Init: %d)" % [current_actor.name, _get_actor_initiative(current_actor)])
 		turn_changed.emit(false)
+		# 🆕 Показываем активного врага в ПРАВОЙ карточке, навыки скрыты
+		if combat_ui and combat_ui.has_method("show_enemy_turn"):
+			combat_ui.show_enemy_turn(current_actor)
 		await get_tree().create_timer(0.4).timeout
 		await _execute_ai_turn(current_actor)
 		_complete_actor_turn()
