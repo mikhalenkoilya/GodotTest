@@ -9,7 +9,6 @@ var enemy_squad_classes: Array[String] = []
 func _ready() -> void:
 	# 🆕 QUICK BATTLE LOGIC: 
 	# Generate a random 3v3 squad for the PLAYER (unique classes only)
-	# This replaces the manual selection from the pre-combat screen for this mode.
 	SquadManager.squad_classes = SquadManager.generate_random_unique_squad(3)
 	
 	_spawn_squad()
@@ -63,7 +62,7 @@ func _create_actor(class_data: ClassData, friendly: bool, index: int) -> Actor:
 		
 	return new_actor
 
-# ✅ NEW: Handle battle end and show the return button
+# ✅ UPDATED: Game Over overlay with 2 buttons
 func _on_game_over(player_won: bool) -> void:
 	print("GAME OVER! Player won: ", player_won)
 	
@@ -74,6 +73,7 @@ func _on_game_over(player_won: bool) -> void:
 	# 1. Create a CanvasLayer to ensure UI is on top of everything
 	var overlay = CanvasLayer.new()
 	overlay.layer = 20
+	overlay.name = "GameOverOverlay"
 	add_child(overlay)
 	
 	# 2. Create a semi-transparent dark background
@@ -82,14 +82,14 @@ func _on_game_over(player_won: bool) -> void:
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.add_child(bg)
 	
-	# 3. Create a centered container for the text and button
+	# 3. Create a centered container for the text and buttons
 	var container = VBoxContainer.new()
 	container.alignment = BoxContainer.ALIGNMENT_CENTER
 	container.set_anchors_preset(Control.PRESET_CENTER)
-	container.offset_left = -150
-	container.offset_right = 150
-	container.offset_top = -100
-	container.offset_bottom = 100
+	container.offset_left = -200
+	container.offset_right = 200
+	container.offset_top = -120
+	container.offset_bottom = 120
 	container.add_theme_constant_override("separation", 20)
 	overlay.add_child(container)
 	
@@ -101,17 +101,69 @@ func _on_game_over(player_won: bool) -> void:
 	label.add_theme_color_override("font_color", Color.GREEN if player_won else Color.RED)
 	container.add_child(label)
 	
-	# 5. Create the "Back to Menu" button
-	var back_button = Button.new()
-	back_button.text = "Вернуться в меню"
-	back_button.custom_minimum_size = Vector2(200, 50)
-	back_button.set_anchors_preset(Control.PRESET_CENTER)
-	back_button.offset_left = -100
-	back_button.offset_right = 100
-	back_button.offset_top = 40
-	back_button.offset_bottom = 90
-	back_button.pressed.connect(_on_back_to_menu_pressed)
-	container.add_child(back_button)
+	# 5. Create the "New Battle" button
+	var new_battle_button = Button.new()
+	new_battle_button.text = "⚔️ Начать новый бой"
+	new_battle_button.custom_minimum_size = Vector2(220, 50)
+	new_battle_button.set_anchors_preset(Control.PRESET_CENTER)
+	new_battle_button.offset_left = -110
+	new_battle_button.offset_right = 110
+	new_battle_button.offset_top = 30
+	new_battle_button.offset_bottom = 80
+	new_battle_button.pressed.connect(_on_new_battle_pressed)
+	container.add_child(new_battle_button)
+	
+	# 6. Create the "Exit to Menu" button
+	var exit_button = Button.new()
+	exit_button.text = "🚪 Выйти в меню"
+	exit_button.custom_minimum_size = Vector2(220, 50)
+	exit_button.set_anchors_preset(Control.PRESET_CENTER)
+	exit_button.offset_left = -110
+	exit_button.offset_right = 110
+	exit_button.offset_top = 90
+	exit_button.offset_bottom = 140
+	exit_button.pressed.connect(_on_exit_to_menu_pressed)
+	container.add_child(exit_button)
+
+# 🆕 NEW: Instant restart with fresh random squads
+func _on_new_battle_pressed() -> void:
+	print("🔄 Starting new battle...")
+	
+	# 1. Remove the game over overlay
+	var overlay = get_node_or_null("GameOverOverlay")
+	if overlay:
+		overlay.queue_free()
+	
+	# 2. Clear all existing actors
+	for child in get_children():
+		if child is Actor:
+			child.queue_free()
+	
+	# 3. Reset TurnManager state
+	if turn_manager:
+		turn_manager.friendly_actors.clear()
+		turn_manager.enemy_actors.clear()
+		turn_manager.turn_queue.clear()
+		turn_manager.current_actor = null
+		turn_manager.set_process_input(true)
+	
+	# 4. Generate fresh random squads (unique classes)
+	SquadManager.squad_classes = SquadManager.generate_random_unique_squad(3)
+	enemy_squad_classes = SquadManager.generate_random_enemy_squad(3)
+	print("🎲 New Player Squad: ", SquadManager.squad_classes)
+	print("🎲 New Enemy Squad: ", enemy_squad_classes)
+	
+	# 5. Spawn new actors
+	_spawn_squad()
+	_spawn_enemies()
+	
+	# 6. Restart battle
+	turn_manager.start_battle()
+	print("✅ New battle started!")
+
+# 🆕 UPDATED: Exit to main menu (not pre_combat_screen)
+func _on_exit_to_menu_pressed() -> void:
+	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 # Method called when player clicks "Start Battle!" button
 func start_battle() -> void:
@@ -131,7 +183,3 @@ func start_battle() -> void:
 	# Start the battle in TurnManager
 	turn_manager.start_battle()
 	push_warning("✅ Battle started!")
-
-func _on_back_to_menu_pressed() -> void:
-	# ⚠️ Verify this path matches your actual pre-combat scene file name!
-	get_tree().change_scene_to_file("res://scenes/pre_combat_screen.tscn")
