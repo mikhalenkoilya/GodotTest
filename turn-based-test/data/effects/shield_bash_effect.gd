@@ -55,10 +55,12 @@ func execute(attacker: Actor, target: Actor, _skill_data: SkillData, turn_manage
 		blocked = turn_manager._get_tile_cost(destination_cell) >= 9999
 
 	if blocked:
-		print("🛡️ %s shield-bashes %s for %d damage — knockback blocked!" % [attacker.name, target.name, raw_damage])
+		if attacker.is_inside_tree():
+			print("🛡️ %s shield-bashes %s for %d damage — knockback blocked!" % [attacker.name, target.name, raw_damage])
 		return
 
-	print("🛡️ %s shield-bashes %s for %d damage and knocks them back!" % [attacker.name, target.name, raw_damage])
+	if attacker.is_inside_tree():
+		print("🛡️ %s shield-bashes %s for %d damage and knocks them back!" % [attacker.name, target.name, raw_damage])
 	# ✅ FIX 3: move_to() ждёт глобальные координаты
 	var destination_pos: Vector2 = tile_map.to_global(tile_map.map_to_local(destination_cell))
 	await target.move_to(destination_pos)

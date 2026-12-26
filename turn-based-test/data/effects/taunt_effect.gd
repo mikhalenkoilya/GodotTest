@@ -10,7 +10,8 @@ func execute(attacker: Actor, target: Actor, skill_data: SkillData, turn_manager
 
 	# GDD: Classes immune to forced movement/taunt ignore it entirely.
 	if target.class_data and target.class_data.get("immune_to_forced_movement"):
-		print("🛡️ %s is immune to Taunt!" % target.name)
+		if attacker.is_inside_tree():
+			print("🛡️ %s is immune to Taunt!" % target.name)
 		return
 
 	# 1. Apply the Taunt status effect
@@ -20,4 +21,5 @@ func execute(attacker: Actor, target: Actor, skill_data: SkillData, turn_manager
 	# 2. Mark the attacker as the source of the taunt
 	target.taunt_source = attacker
 	
-	print("🗣️ %s taunts %s! Target will prioritize them on their next turn." % [attacker.name, target.name])
+	if attacker.is_inside_tree():
+		print("🗣️ %s taunts %s! Target will prioritize them on their next turn." % [attacker.name, target.name])

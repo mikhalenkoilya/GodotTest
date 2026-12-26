@@ -77,23 +77,24 @@ func apply_status_effect(status: StatusEffect) -> void:
 	for i in range(active_statuses.size()):
 		if active_statuses[i].status_name == new_status.status_name:
 			active_statuses[i].duration = new_status.duration
-			print("🔄 Обновлен эффект %s на %s: %d ход(ов)" % [new_status.status_name, name, new_status.duration])
 			_update_status_flags()
-			if not is_dead:
+			if not is_dead and is_inside_tree():
+				print("🔄 Обновлен эффект %s на %s: %d ход(ов)" % [new_status.status_name, name, new_status.duration])
 				StatusPopup.spawn(get_tree(), global_position, new_status.status_name)
 			return
 
 	active_statuses.append(new_status)
-	print("🔗 %s получил эффект: %s на %d ход(ов)" % [name, new_status.status_name, new_status.duration])
 	_update_status_flags()
-	if not is_dead:
+	if not is_dead and is_inside_tree():
+		print("🔗 %s получил эффект: %s на %d ход(ов)" % [name, new_status.status_name, new_status.duration])
 		StatusPopup.spawn(get_tree(), global_position, new_status.status_name)
 
 func update_status_effects() -> void:
 	for i in range(active_statuses.size() - 1, -1, -1):
 		active_statuses[i].duration -= 1
 		if active_statuses[i].duration <= 0:
-			print("✅ Эффект %s на %s закончился" % [active_statuses[i].status_name, name])
+			if is_inside_tree():
+				print("✅ Эффект %s на %s закончился" % [active_statuses[i].status_name, name])
 
 			if active_statuses[i].type == StatusEffect.Type.TAUNTED:
 				taunt_source = null
@@ -198,7 +199,8 @@ func take_damage(amount: int, armor_bypass_percent: float = 0.0, status_to_apply
 	# 🆕 FIX: объявлено ДО блока if — видно и внутри, и в попапах ниже
 	var absorbed := 0
 
-	print("⚔️ %s получает %d урона! (Пробивает броню: %d)" % [name, amount, bypass_damage])
+	if is_inside_tree():
+		print("⚔️ %s получает %d урона! (Пробивает броню: %d)" % [name, amount, bypass_damage])
 
 	if current_armor > 0 and shield_damage > 0:
 		absorbed = mini(current_armor, shield_damage)
@@ -210,6 +212,13 @@ func take_damage(amount: int, armor_bypass_percent: float = 0.0, status_to_apply
 	var total_hp_damage = shield_damage + bypass_damage
 	if total_hp_damage > 0:
 		current_health = maxi(current_health - total_hp_damage, 0)
+
+	# Search actors live outside the scene tree and resolve hits synchronously.
+	if not is_inside_tree():
+		is_dead = current_health <= 0
+		if status_to_apply != null and not is_dead:
+			apply_status_effect(status_to_apply)
+		return
 
 	# 🆕 Floating feedback: синий = броня, красный = HP, оранжевый = пробитие
 	if absorbed > 0:

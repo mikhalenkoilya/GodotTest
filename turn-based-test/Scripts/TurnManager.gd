@@ -11,6 +11,13 @@ signal turn_changed(is_player_turn: bool)
 signal game_over(player_won: bool)
 signal turn_queue_changed
 
+@export_group("AI Settings")
+## Used for allied turns when AI player is enabled.
+@export var player_ai_config: AIConfig
+## Used for enemy turns in both game modes.
+@export var enemy_ai_config: AIConfig
+@export_group("")
+
 # MARK: - Node References
 var tile_map: TileMapLayer = null
 var grid_layer: TileMapLayer = null
@@ -122,8 +129,9 @@ func _build_turn_queue() -> void:
 	)
 
 	turn_queue = all_actors
-	print("🔄 Новый раунд! Очередь хода: ", turn_queue.map(func(a): return a.name))
-	turn_queue_changed.emit()
+	if is_inside_tree():
+		print("🔄 Новый раунд! Очередь хода: ", turn_queue.map(func(a): return a.name))
+		turn_queue_changed.emit()
 
 func _get_actor_initiative(actor: Actor) -> int:
 	return actor.class_data.initiative if actor.class_data else 0
@@ -409,7 +417,8 @@ func _execute_skill(attacker: Actor, target: Actor, skill: SkillData) -> void:
 	if presented:
 		combat_ui.present_attack(attacker, target)
 
-	print("✨ Executing skill: ", skill.display_name)
+	if is_inside_tree():
+		print("✨ Executing skill: ", skill.display_name)
 	for effect in skill.effects:
 		if effect.has_method("execute"):
 			await effect.execute(attacker, target, skill, self)
@@ -445,7 +454,8 @@ var overwatch_watchers: Array[Dictionary] = []
 func add_overwatch_watcher(actor: Actor, skill: SkillData, effect: SkillEffect) -> void:
 	overwatch_watchers.append({"actor": actor, "skill": skill, "effect": effect, "fired": false})
 	actor.put_skill_on_cooldown(skill)  # CD 2; если не выстрелит — урежем до 1 при истечении
-	print("🏹 %s enters Overwatch stance!" % actor.name)
+	if is_inside_tree():
+		print("🏹 %s enters Overwatch stance!" % actor.name)
 
 func _is_cell_in_skill_pattern(watcher: Actor, skill: SkillData, cell: Vector2i) -> bool:
 	if skill.attack_pattern == null: return false

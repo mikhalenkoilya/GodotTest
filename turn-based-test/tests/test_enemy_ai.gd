@@ -63,6 +63,11 @@ func _make_tm() -> Node:
 	add_child(map)
 	_nodes.append(map)
 	var tm := BareTM.new()
+	# Keep tactical fixtures deterministic at the original three-turn horizon.
+	tm.enemy_ai_config = AIConfig.new()
+	tm.enemy_ai_config.adaptive_search = false
+	tm.enemy_ai_config.search_depth = 3
+	tm.player_ai_config = tm.enemy_ai_config.duplicate()
 	map.add_child(tm)
 	tm.tile_map = map
 	tm.add_to_group("turn_manager") # Actor.move_to / die find us for overwatch/cleanup
@@ -280,7 +285,7 @@ func test_taunted_enemy_chases_taunter_with_basic_attack():
 # Overwatch reaction can kill the AI mid-move -> turn aborts safely
 # ==============================================================================
 
-func test_ai_move_interrupted_by_lethal_overwatch():
+func test_ai_avoids_lethal_overwatch():
 	var tm := _make_tm()
 	var sag_cd := _cd(12, 25, 10, 2, DIA_3_EXCL)
 	var watcher := _spawn(tm, Vector2i(4, 0), true, sag_cd)
@@ -289,8 +294,60 @@ func test_ai_move_interrupted_by_lethal_overwatch():
 
 	var enemy := _spawn(tm, Vector2i(0, 0), false, _cd(12, 1, 0, 2, CROSS_1)) # 1 HP
 	await EnemyAI.new().take_turn(enemy, tm)
-	assert_true(enemy.is_dead, "Overwatch shot kills the moving AI unit")
-	assert_eq(tm.resolve_calls.size(), 0, "Dead AI must not attack afterwards")
+	assert_false(enemy.is_dead, "Avoid a lethal reaction when holding is possible")
+	assert_eq(tm.overwatch_watchers.size(), 1, "Simulation must not consume a real shot")
+	enemy.taunt_source = watcher
+	await EnemyAI.new().take_turn(enemy, tm)
+	assert_true(enemy.is_dead, "Forced engagement still triggers lethal Overwatch")
+	assert_eq(tm.resolve_calls.size(), 0)
+
+
+class InterruptedSearch extends EnemyAI:
+	var checks := 0
+
+	func _out_of_time() -> bool:
+		if completed_depth == 1:
+			checks += 1
+		return checks >= 4
+
+
+func test_search_uses_acting_team_settings_and_discards_partial_depth():
+	var tm := _make_tm()
+	var ally := _spawn(tm, Vector2i.ZERO, true, _cd(10, 30, 0, 1, CROSS_1))
+	var enemy := _spawn(tm, Vector2i.RIGHT, false, _cd(10, 30, 0, 1, CROSS_1))
+	tm.player_ai_config.search_depth = 1
+	var ai := EnemyAI.new()
+	var shallow := ai.choose_plan(ally, tm)
+	assert_eq(ai.completed_depth, 1)
+	ai.choose_plan(enemy, tm)
+	assert_eq(ai.completed_depth, 3)
+	tm.player_ai_config.adaptive_search = true
+	tm.player_ai_config.search_depth = 5
+	var interrupted := InterruptedSearch.new()
+	var plan := interrupted.choose_plan(ally, tm)
+	assert_eq(interrupted.completed_depth, 1)
+	assert_eq(plan, shallow)
+
+
+func test_third_turn_ally_can_finish_the_more_dangerous_target():
+	var tm := _make_tm()
+	var first := _spawn(tm, Vector2i.ZERO, false, _cd(10, 30, 0, 0, CROSS_1))
+	var ally := _spawn(tm, Vector2i(2, 0), false, _cd(10, 30, 0, 0, CROSS_1))
+	var strong := _spawn(tm, Vector2i(1, 0), true, _cd(20, 5, 0, 0, CROSS_1))
+	var weak := _spawn(tm, Vector2i(0, 1), true, _cd(2, 5, 0, 0, CROSS_1))
+	var distant := _spawn(tm, Vector2i(9, 0), true, _cd(10, 30, 0, 0, CROSS_1))
+	tm.turn_queue.assign([distant, ally, strong, weak])
+	var plan := EnemyAI.new().choose_plan(first, tm)
+	assert_eq(plan.target, weak, "Leave the strong target for the ally who acts third")
+	assert_eq(strong.current_health, 5)
+	assert_eq(weak.current_health, 5)
+	assert_eq(tm.turn_queue, [distant, ally, strong, weak])
+	tm.turn_queue.assign([ally, distant, strong, weak])
+	plan = EnemyAI.new().choose_plan(first, tm)
+	assert_eq(plan.target, weak, "Consecutive allies cooperate in initiative order")
+	tm.turn_queue.assign([strong, distant, ally, weak])
+	plan = EnemyAI.new().choose_plan(first, tm)
+	assert_eq(plan.target, strong, "Prevent the strong target's immediate reply")
 
 # ==============================================================================
 # Cooldown economy through the shared AI execution path

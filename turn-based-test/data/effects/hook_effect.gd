@@ -6,21 +6,25 @@ extends SkillEffect
 
 func execute(attacker: Actor, target: Actor, skill_data: SkillData, turn_manager: Node) -> void:
 	if not is_instance_valid(target) or target.is_dead:
-		print("❌ Hook failed: Target is null or dead")
+		if attacker.is_inside_tree():
+			print("❌ Hook failed: Target is null or dead")
 		return
 
 	# 1. Deal damage
 	if damage_multiplier > 0.0:
 		var raw_damage = int(attacker.class_data.attack_damage * damage_multiplier)
-		print("🪝 Hook dealing %d damage to %s" % [raw_damage, target.name])
+		if attacker.is_inside_tree():
+			print("🪝 Hook dealing %d damage to %s" % [raw_damage, target.name])
 		await target.take_damage(raw_damage, 0.0, applies_status)
 		if not is_instance_valid(target) or target.is_dead:
-			print("❌ Hook failed: Target died from damage")
+			if attacker.is_inside_tree():
+				print("❌ Hook failed: Target died from damage")
 			return
 
 	# 2. Check forced movement immunity
 	if target.class_data.immune_to_forced_movement:
-		print("⚠️ Hook failed: %s is immune to forced movement" % target.name)
+		if attacker.is_inside_tree():
+			print("⚠️ Hook failed: %s is immune to forced movement" % target.name)
 		return
 
 	# 3. Calculate grid positions
@@ -39,7 +43,8 @@ func execute(attacker: Actor, target: Actor, skill_data: SkillData, turn_manager
 	
 	for cell in adjacent_cells:
 		if not _is_cell_open(turn_manager, cell):
-			print("  ⏭️ Cell %s rejected (occupied or unwalkable)" % cell)
+			if attacker.is_inside_tree():
+				print("  ⏭️ Cell %s rejected (occupied or unwalkable)" % cell)
 			continue
 			
 		var dist = abs(cell.x - target_cell.x) + abs(cell.y - target_cell.y)
@@ -48,18 +53,22 @@ func execute(attacker: Actor, target: Actor, skill_data: SkillData, turn_manager
 			destination_cell = cell
 
 	if destination_cell == Vector2i(-1, -1):
-		print("⚠️ Hook pull blocked: No adjacent open cells available around attacker at %s" % actor_cell)
+		if attacker.is_inside_tree():
+			print("⚠️ Hook pull blocked: No adjacent open cells available around attacker at %s" % actor_cell)
 		return
 
-	print("✅ Hook pulling %s to adjacent cell %s" % [target.name, destination_cell])
+	if attacker.is_inside_tree():
+		print("✅ Hook pulling %s to adjacent cell %s" % [target.name, destination_cell])
 
 	# 4. Execute the forced movement
 	if turn_manager.has_method("_try_move_actor_direct"):
 		var success = await turn_manager._try_move_actor_direct(target, destination_cell)
 		if not success:
-			print("❌ _try_move_actor_direct returned false for cell %s" % destination_cell)
+			if attacker.is_inside_tree():
+				print("❌ _try_move_actor_direct returned false for cell %s" % destination_cell)
 	else:
-		print("⚠️ TurnManager missing _try_move_actor_direct, falling back to direct move_to")
+		if attacker.is_inside_tree():
+			print("⚠️ TurnManager missing _try_move_actor_direct, falling back to direct move_to")
 		var target_pos = turn_manager.tile_map.to_global(turn_manager.tile_map.map_to_local(destination_cell))
 		await target.move_to(target_pos)
 

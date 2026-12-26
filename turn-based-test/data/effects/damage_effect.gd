@@ -20,7 +20,7 @@ func execute(attacker: Actor, target: Actor, skill_data: SkillData, turn_manager
 		await target.take_damage(raw_damage, armor_bypass_percent, applies_status)
 
 		# Visual pause between multi-hits (skip it if the target just died).
-		if hit_count > 1 and i < hit_count - 1:
+		if hit_count > 1 and i < hit_count - 1 and turn_manager.is_inside_tree():
 			if not is_instance_valid(target) or target.is_dead:
 				break
 			await turn_manager.get_tree().create_timer(0.2).timeout

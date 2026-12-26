@@ -10,7 +10,7 @@ extends RefCounted
 # _resolve_attack), so cooldowns, statuses, overwatch reactions and animations
 # behave identically for both factions.
 #
-# Decision model (utility scoring, all weights tunable below):
+# Utility scores order moves for the configured minimax search:
 #   - candidates = current cell + all reachable cells (move-phase rules);
 #   - actions    = basic attack, every usable class skill, or plain approach;
 #   - damage     = exact take_damage() math (armor absorb + bypass, per-hit for
@@ -73,13 +73,8 @@ func take_turn(actor: Actor, tm: Node) -> void:
 	if not tm._can_actor_act(actor):
 		return
 
-	# GDD Taunt: forced engagement — move to the taunter and basic-attack them.
-	# No skill freedom while taunted.
-	if is_instance_valid(actor.taunt_source) and not actor.taunt_source.is_dead:
-		print("🗣️ %s is TAUNTED by %s and will prioritize them!" % [actor.name, actor.taunt_source.name])
-		await _taunted_turn(actor, tm)
-		return
-	actor.taunt_source = null
+	if not is_instance_valid(actor.taunt_source) or actor.taunt_source.is_dead:
+		actor.taunt_source = null
 
 	var plan := choose_plan(actor, tm)
 	if plan.is_empty():
@@ -111,12 +106,147 @@ func take_turn(actor: Actor, tm: Node) -> void:
 
 
 # MARK: - Planning (pure decision logic — unit-testable without execution)
+const Board = preload("res://Scripts/ai_board.gd")
+const VICTORY := 100000.0
+
+var completed_depth := 0
+var _deadline_usec := 0
+var _branch_candidates := 5
+
 func choose_plan(actor: Actor, tm: Node) -> Dictionary:
+	var config: AIConfig = tm.player_ai_config if actor.is_friendly else tm.enemy_ai_config
+	if config == null:
+		config = AIConfig.new()
+	completed_depth = 0
+	_deadline_usec = 0
+	if config.adaptive_search:
+		_deadline_usec = Time.get_ticks_usec() + maxi(1, config.time_limit_ms) * 1000
+	_branch_candidates = maxi(3, config.branch_candidates)
+	var plans := _candidates(actor, tm, maxi(3, config.root_candidates))
+	if plans.is_empty():
+		return {}
+	if plans.size() == 1:
+		return plans[0]
+
+	# Keep the first heuristic choice if even depth one runs out of time.
+	var best := plans[0]
+	var boards: Array[Board] = []
+	var parent := tm
+	for depth in range(1, maxi(1, config.search_depth) + 1):
+		if _out_of_time():
+			break
+		var board := Board.new(parent)
+		boards.append(board)
+		parent = board.tm
+		if not config.adaptive_search and depth < config.search_depth:
+			continue
+		var result := _search_root(boards, plans, actor, tm)
+		if result.is_empty():
+			break
+		best = result
+		completed_depth = depth
+	for board in boards:
+		board.tm.free()
+	return best
+
+
+func _out_of_time() -> bool:
+	return _deadline_usec != 0 and Time.get_ticks_usec() >= _deadline_usec
+
+
+func _search_root(boards: Array[Board], plans: Array[Dictionary], actor: Actor, tm: Node) -> Dictionary:
+	var best := plans[0]
+	var best_value := -INF
+	for plan in plans:
+		if _out_of_time():
+			return {}
+		boards[0].play(tm, actor, plan)
+		# Prefer earlier gains when two lines reach similar final positions.
+		var immediate := 0.12 * _evaluate(boards[0], actor.is_friendly)
+		var value := immediate + _search(boards, 1, actor.is_friendly, best_value - immediate, INF)
+		if _out_of_time():
+			return {}
+		if value > best_value:
+			best_value = value
+			best = plan
+	best = best.duplicate()
+	best.score = best_value
+	return best
+
+
+# Alpha-beta search follows initiative. Consecutive allies both maximize.
+func _search(boards: Array[Board], depth: int, friendly: bool, alpha: float, beta: float) -> float:
+	var state := boards[depth - 1]
+	var allies := 0
+	var foes := 0
+	for unit in state.units:
+		if unit.is_dead:
+			continue
+		if unit.is_friendly == friendly:
+			allies += 1
+		else:
+			foes += 1
+	if foes == 0:
+		return VICTORY - depth
+	if allies == 0:
+		return -VICTORY + depth
+	if depth == boards.size():
+		return _evaluate(state, friendly)
+
+	var actor := state.next_actor()
+	var tm := state.tm
+	tm.current_actor = actor
+	tm._expire_overwatch_for(actor)
+	actor.reset_turn_state()
+	var maximize := actor.is_friendly == friendly
+	var value := -INF if maximize else INF
+	for plan in _candidates(actor, tm, _branch_candidates):
+		if _out_of_time():
+			return 0.0 # The root discards this entire iteration.
+		boards[depth].play(tm, actor, plan)
+		var result := _search(boards, depth + 1, friendly, alpha, beta)
+		if maximize:
+			value = maxf(value, result)
+			alpha = maxf(alpha, value)
+		else:
+			value = minf(value, result)
+			beta = minf(beta, value)
+		if alpha >= beta:
+			break
+	return value
+
+
+func _evaluate(state: Board, friendly: bool) -> float:
+	var score := 0.0
+	for unit in state.units:
+		if unit.is_dead:
+			continue
+		var value := KILL_BONUS + unit.attack_damage * KILL_ATK_WEIGHT
+		value += unit.current_health * W_HP + mini(unit.armor_base, unit.current_armor) * W_ARMOR
+		value += maxf(unit.current_armor - unit.armor_base, 0) * 0.1
+		# Status effects already influence simulated actions. Discount their
+		# remaining potential so a late cast cannot outweigh a prevented hit.
+		for status in unit.active_statuses:
+			value -= 0.5 * _status_value(status, unit)
+		score += value if unit.is_friendly == friendly else -value
+	for watcher in state.tm.overwatch_watchers:
+		var bonus: float = watcher.actor.attack_damage * OVERWATCH_FACTOR
+		score += bonus if watcher.actor.is_friendly == friendly else -bonus
+	return score
+
+
+func _candidates(actor: Actor, tm: Node, limit: int) -> Array[Dictionary]:
 	var opponents := _opponents(actor, tm)
 	if opponents.is_empty():
-		return {}
+		return []
 
 	var origin := _cell(tm, actor)
+	var hold := {"kind": "move", "skill": null, "target": null,
+		"move_cell": origin, "dest_cell": INVALID_CELL, "score": -INF}
+	if not tm._can_actor_act(actor):
+		return [hold]
+	if is_instance_valid(actor.taunt_source) and not actor.taunt_source.is_dead:
+		return [_taunt_plan(actor, tm)]
 	var positions: Array[Dictionary] = [{"cell": origin, "cost": 0}]
 	if tm._can_actor_move(actor):
 		var reach: Dictionary = tm._calculate_reachable_cells(origin, actor.get_effective_move_range())
@@ -139,7 +269,7 @@ func choose_plan(actor: Actor, tm: Node) -> Dictionary:
 	for p in positions:
 		danger[p.cell] = _danger_at(p.cell, actor, opp_info)
 
-	var best: Dictionary = {}
+	var options: Array[Dictionary] = []
 
 	# --- 1. Basic attack candidates ---
 	if tm._can_actor_attack(actor):
@@ -151,7 +281,7 @@ func choose_plan(actor: Actor, tm: Node) -> Dictionary:
 				var est := _estimate_damage(actor.attack_damage, 0.0, 1, o)
 				var s: float = est.value + _kill_bonus(est, o)
 				s += _position_score(p, oc, ranged, danger)
-				_consider(best, {"kind": "attack", "skill": null, "target": o,
+				_consider(options, {"kind": "attack", "skill": null, "target": o,
 					"move_cell": p.cell, "dest_cell": INVALID_CELL, "score": s})
 
 	# --- 2. Skill candidates ---
@@ -163,10 +293,10 @@ func choose_plan(actor: Actor, tm: Node) -> Dictionary:
 				# Move-style skills are evaluated from the CURRENT cell only:
 				# get_valid_targets() validates occupancy against live positions,
 				# and the actor still stands on its origin during planning.
-				_consider(best, _plan_ironclad(actor, tm, skill, origin, nearest, opp_info, danger))
+				_consider(options, _plan_ironclad(actor, tm, skill, origin, nearest, opp_info, danger))
 			elif not skill.requires_target:
 				for p in positions:
-					_consider(best, _plan_stance(actor, tm, skill, p, nearest_cell, ranged, danger, opponents))
+					_consider(options, _plan_stance(actor, tm, skill, p, nearest_cell, ranged, danger, opponents))
 			else:
 				for p in positions:
 					for o in opponents:
@@ -177,10 +307,10 @@ func choose_plan(actor: Actor, tm: Node) -> Dictionary:
 						if s <= 0.0:
 							continue
 						s += _position_score(p, oc, ranged, danger)
-						_consider(best, {"kind": "skill", "skill": skill, "target": o,
+						_consider(options, {"kind": "skill", "skill": skill, "target": o,
 							"move_cell": p.cell, "dest_cell": INVALID_CELL, "score": s})
 
-	# --- 3. Fallback: plain approach (always available) ---
+	# --- 3. Reposition or stay put, even if an attack is available ---
 	var approach: Dictionary = {}
 	for p in positions:
 		var d := _manhattan(p.cell, nearest_cell)
@@ -188,12 +318,30 @@ func choose_plan(actor: Actor, tm: Node) -> Dictionary:
 		if approach.is_empty() or s > approach.score:
 			approach = {"kind": "move", "skill": null, "target": null,
 				"move_cell": p.cell, "dest_cell": INVALID_CELL, "score": s}
-	_consider(best, approach)
-	return best
+	# Reserve space for movement and holding. Give each action/target pair
+	# a chance before filling spare slots with alternate firing positions.
+	options.sort_custom(func(a, b): return a.score > b.score)
+	var chosen: Array[Dictionary] = []
+	var alternatives: Array[Dictionary] = []
+	var seen := {}
+	for option in options:
+		var key := [option.skill, option.target]
+		if seen.has(key):
+			alternatives.append(option)
+		else:
+			seen[key] = true
+			chosen.append(option)
+	chosen.append_array(alternatives)
+	if chosen.size() > limit - 2:
+		chosen.resize(limit - 2)
+	chosen.append(approach)
+	if approach.move_cell != origin:
+		chosen.append(hold)
+	return chosen
 
 
-# MARK: - Taunted turn (legacy chase behavior, GDD-compliant)
-func _taunted_turn(actor: Actor, tm: Node) -> void:
+# Taunt forces a chase and basic attack in both live and simulated turns.
+func _taunt_plan(actor: Actor, tm: Node) -> Dictionary:
 	var target: Actor = actor.taunt_source
 	var ai_cell := _cell(tm, actor)
 	var user_cell := _cell(tm, target)
@@ -209,17 +357,11 @@ func _taunted_turn(actor: Actor, tm: Node) -> void:
 			if score > best_score:
 				best_score = score
 				best_cell = cell
-		if best_cell != ai_cell:
-			await tm._try_move_actor_direct(actor, best_cell)
-			if not is_instance_valid(actor) or actor.is_dead:
-				return
-			ai_cell = _cell(tm, actor)
-			user_cell = _cell(tm, target)
+		ai_cell = best_cell
 
-	if (is_instance_valid(target) and not target.is_dead
-			and tm._is_cell_in_attack_pattern(ai_cell, user_cell, actor) and tm._can_actor_attack(actor)):
-		print("🤖 %s атакует %s (taunt)" % [actor.name, target.name])
-		await tm._resolve_attack(actor, target)
+	var attacks: bool = tm._is_cell_in_attack_pattern(ai_cell, user_cell, actor) and tm._can_actor_attack(actor)
+	return {"kind": "attack" if attacks else "move", "target": target if attacks else null,
+		"skill": null, "move_cell": ai_cell, "dest_cell": INVALID_CELL, "score": 0.0}
 
 
 # MARK: - Skill scoring
@@ -501,14 +643,9 @@ func _has_open_adjacent(tm: Node, cell: Vector2i) -> bool:
 	return false
 
 
-func _consider(best: Dictionary, candidate: Dictionary) -> void:
-	if candidate.is_empty():
-		return
-	# Strictly greater keeps the first candidate on ties: origin before moves,
-	# basic attack before skills (saves the cooldown for later).
-	if best.is_empty() or candidate.score > best.score:
-		best.clear()
-		best.merge(candidate)
+func _consider(options: Array[Dictionary], candidate: Dictionary) -> void:
+	if not candidate.is_empty():
+		options.append(candidate)
 
 
 func _describe(plan: Dictionary) -> String:

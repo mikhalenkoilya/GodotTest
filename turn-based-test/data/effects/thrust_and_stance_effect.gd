@@ -45,7 +45,8 @@ func execute(attacker: Actor, target: Actor, skill_data: SkillData, turn_manager
 						dir_x = 0
 						dir_y = signi(dy)
 
-			print("🎯 Phalanx Thrust Direction: dir_x=%d, dir_y=%d" % [dir_x, dir_y])
+			if attacker.is_inside_tree():
+				print("🎯 Phalanx Thrust Direction: dir_x=%d, dir_y=%d" % [dir_x, dir_y])
 
 			# 2. Generate ALL cells along this line up to cast_range
 			# This ensures that even if you click Cell 1, Cell 2 is still calculated as part of the area.
@@ -53,7 +54,8 @@ func execute(attacker: Actor, target: Actor, skill_data: SkillData, turn_manager
 			for i in range(1, max_dist + 1):
 				var cell := origin_cell + Vector2i(dir_x, dir_y) * i
 				hit_cells.append(cell)
-				print("📍 Added potential hit cell at dist ", i, ": ", cell)
+				if attacker.is_inside_tree():
+					print("📍 Added potential hit cell at dist ", i, ": ", cell)
 
 			# 3. Find actors in these cells
 			for cell in hit_cells:
@@ -63,17 +65,20 @@ func execute(attacker: Actor, target: Actor, skill_data: SkillData, turn_manager
 						if cell == e_cell:
 							if e not in hit_targets:
 								hit_targets.append(e)
-								print("👤 Found enemy in cell ", cell, ": ", e.name)
+								if attacker.is_inside_tree():
+									print("👤 Found enemy in cell ", cell, ": ", e.name)
 							break
 			
 			# Fallback safety: If no enemies found in the line but target was clicked, ensure target is hit
 			if hit_targets.is_empty() and target != null and is_instance_valid(target) and not target.is_dead:
 				hit_targets.append(target)
-				print("⚠️ Fallback: Hitting primary target directly.")
+				if attacker.is_inside_tree():
+					print("⚠️ Fallback: Hitting primary target directly.")
 
 			# 4. Apply Damage
 			var raw_damage: int = int(attacker.attack_damage * damage_multiplier)
-			print("🔱 %s uses Phalanx Thrust! Piercing %d target(s) for %d damage each." % [attacker.name, hit_targets.size(), raw_damage])
+			if attacker.is_inside_tree():
+				print("🔱 %s uses Phalanx Thrust! Piercing %d target(s) for %d damage each." % [attacker.name, hit_targets.size(), raw_damage])
 
 			for hit_target in hit_targets:
 				if not is_instance_valid(hit_target) or hit_target.is_dead:
@@ -81,9 +86,11 @@ func execute(attacker: Actor, target: Actor, skill_data: SkillData, turn_manager
 				await hit_target.take_damage(raw_damage, armor_bypass_percent, null)
 
 	# 5. Apply Stance Buff (Unchanged)
-	print("🛡️ Applying Phalanx Stance: +", stance_attack_bonus, " ATK for ", stance_duration_turns, " turns.")
+	if attacker.is_inside_tree():
+		print("🛡️ Applying Phalanx Stance: +", stance_attack_bonus, " ATK for ", stance_duration_turns, " turns.")
 	attacker._basic_attack_pattern_override = stance_pattern
 	attacker._override_turns_remaining = stance_duration_turns
 	attacker.temp_attack_bonus = stance_attack_bonus
 	attacker._attack_bonus_turns_remaining = stance_duration_turns
-	print("✅ Stance applied. Override turns: ", attacker._override_turns_remaining, ", Temp ATK: ", attacker.temp_attack_bonus)
+	if attacker.is_inside_tree():
+		print("✅ Stance applied. Override turns: ", attacker._override_turns_remaining, ", Temp ATK: ", attacker.temp_attack_bonus)

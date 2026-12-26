@@ -7,6 +7,8 @@
 [ext_resource type="Texture2D" uid="uid://bej2h7llvtod4" path="res://ART/orena.png" id="4_i7141"]
 [ext_resource type="Texture2D" uid="uid://d1nsf0ycqm3ei" path="res://ART/Tilemap/move+attack.png" id="5_i7141"]
 [ext_resource type="Script" uid="uid://qefyhqelaun" path="res://Scripts/TurnManager.gd" id="6_4mrxx"]
+[ext_resource type="Resource" path="res://data/ai/player.tres" id="7_player_ai"]
+[ext_resource type="Resource" path="res://data/ai/enemy.tres" id="8_enemy_ai"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_4mrxx"]
 texture = ExtResource("4_i7141")
@@ -298,6 +300,8 @@ tile_set = SubResource("TileSet_2but5")
 [node name="TurnManager" type="Node2D" parent="Tiles" unique_id=978503207]
 z_index = 2
 script = ExtResource("6_4mrxx")
+player_ai_config = ExtResource("7_player_ai")
+enemy_ai_config = ExtResource("8_enemy_ai")
 metadata/_custom_type_script = "uid://qefyhqelaun"
 
 [node name="SpawnPoint_0" type="Marker2D" parent="." unique_id=1609851194]

@@ -17,9 +17,11 @@ func react(watcher: Actor, mover: Actor, _turn_manager: Node) -> void:
 	if not is_instance_valid(watcher) or watcher.is_dead: return
 	if not is_instance_valid(mover) or mover.is_dead: return
 	var raw_damage := int(watcher.attack_damage * damage_multiplier)
-	print("🏹 %s Overwatch fires at %s for %d damage!" % [watcher.name, mover.name, raw_damage])
+	if watcher.is_inside_tree():
+		print("🏹 %s Overwatch fires at %s for %d damage!" % [watcher.name, mover.name, raw_damage])
 	await mover.take_damage(raw_damage, armor_bypass_percent, null)
-	if mover.is_dead:
-		print("🏹 Overwatch shot kills %s — movement cancelled." % mover.name)
-	else:
-		print("🏹 %s survives and completes the movement." % mover.name)
+	if watcher.is_inside_tree():
+		if mover.is_dead:
+			print("🏹 Overwatch shot kills %s — movement cancelled." % mover.name)
+		else:
+			print("🏹 %s survives and completes the movement." % mover.name)

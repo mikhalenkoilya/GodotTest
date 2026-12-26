@@ -102,7 +102,8 @@ func execute(attacker: Actor, target: Actor, skill_data: SkillData, turn_manager
 		push_warning("IroncladAdvanceEffect: TurnManager has no tile_map reference.")
 		return
 
-	print("🛡️ %s uses Ironclad Advance!" % attacker.name)
+	if attacker.is_inside_tree():
+		print("🛡️ %s uses Ironclad Advance!" % attacker.name)
 
 	# --- 1. Movement ---------------------------------------------------------
 	var origin_cell := tile_map.local_to_map(tile_map.to_local(attacker.global_position))
@@ -125,7 +126,8 @@ func execute(attacker: Actor, target: Actor, skill_data: SkillData, turn_manager
 			var dest_global: Vector2 = tile_map.to_global(tile_map.map_to_local(dest_cell))
 			await attacker.move_to(dest_global)  # existing tween system (walk anim included)
 		else:
-			print("⚠️ %s cannot advance to %s — blocked or out of cross range. Buff applied in place." % [attacker.name, dest_cell])
+			if attacker.is_inside_tree():
+				print("⚠️ %s cannot advance to %s — blocked or out of cross range. Buff applied in place." % [attacker.name, dest_cell])
 
 	# --- 2. Self-buff: "Ironclad" (+Armor until START of the owner's next turn)
 	apply_buff(attacker, turn_manager)
@@ -145,9 +147,9 @@ func apply_buff(owner: Actor, turn_manager: Node) -> void:
 	owner.stat_modifiers.append(mod)
 
 	recalc_armor(owner)
-	_arm_expiry(owner, turn_manager)
-
-	print("🛡️ %s gains '%s': +%d Armor until the start of their next turn (effective Armor: %d)." % [owner.name, BUFF_NAME, armor_bonus, owner.current_armor])
+	if owner.is_inside_tree():
+		_arm_expiry(owner, turn_manager)
+		print("🛡️ %s gains '%s': +%d Armor until the start of their next turn (effective Armor: %d)." % [owner.name, BUFF_NAME, armor_bonus, owner.current_armor])
 
 
 func remove_buff(owner: Actor, _turn_manager: Node = null) -> void:
@@ -158,7 +160,8 @@ func remove_buff(owner: Actor, _turn_manager: Node = null) -> void:
 			had = true
 	if had:
 		recalc_armor(owner)  # base + remaining modifiers → exact restore, zero drift
-		print("✅ '%s' expired on %s (effective Armor: %d)." % [BUFF_NAME, owner.name, owner.current_armor])
+		if owner.is_inside_tree():
+			print("✅ '%s' expired on %s (effective Armor: %d)." % [BUFF_NAME, owner.name, owner.current_armor])
 
 
 # ==============================================================================
@@ -174,7 +177,8 @@ static func expire_turn_start_modifiers(actor: Actor) -> bool:
 	var removed := false
 	for i in range(actor.stat_modifiers.size() - 1, -1, -1):
 		if actor.stat_modifiers[i].expiry == StatModifier.Expiry.START_OF_NEXT_TURN:
-			print("✅ '%s' expired on %s." % [actor.stat_modifiers[i].source_name, actor.name])
+			if actor.is_inside_tree():
+				print("✅ '%s' expired on %s." % [actor.stat_modifiers[i].source_name, actor.name])
 			actor.stat_modifiers.remove_at(i)
 			removed = true
 	if removed:
