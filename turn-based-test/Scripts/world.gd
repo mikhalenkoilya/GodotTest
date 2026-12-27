@@ -40,18 +40,6 @@ func _ready() -> void:
 	
 	start_battle() 
 
-func _draw() -> void:
-	if SquadManager.quick_battle:
-		return
-	# Keep the entire frame outside the playable tiles.
-	var rim := arena_rect.grow(2.0)
-	draw_rect(rim, Color("#241f1a"), false, 4.0)
-	draw_rect(rim, Color("#ac8752"), false, 1.0)
-	for x in [-1, 1]:
-		for y in [-1, 1]:
-			var corner := rim.get_center() + rim.size * Vector2(x, y) * 0.5
-			draw_polyline([corner - Vector2(x * 9, 0), corner, corner - Vector2(0, y * 9)], Color("#ecc47e"), 2.0)
-
 func _spawn_squad() -> void:
 	var squad_size = SquadManager.squad_classes.size()
 	for i in range(squad_size):
