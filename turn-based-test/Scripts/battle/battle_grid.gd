@@ -20,7 +20,7 @@ static func unit_at(state: BattleState, cell: Vector2i) -> UnitState:
 static func open(state: BattleState, cell: Vector2i) -> bool:
 	return state.tile_cost(cell) < BattleState.BLOCKED and unit_at(state, cell) == null
 
-static func reachable(state: BattleState, origin: Vector2i, budget: int) -> Dictionary:
+static func reachable(state: BattleState, origin: Vector2i, budget: int, parents = null) -> Dictionary:
 	if not state.contains(origin):
 		return {}
 	var costs := {origin: 0}
@@ -33,9 +33,20 @@ static func reachable(state: BattleState, origin: Vector2i, budget: int) -> Dict
 			if cost > budget or cost >= costs.get(dest, 999999) or not open(state, dest):
 				continue
 			costs[dest] = cost
+			if parents != null:
+				parents[dest] = cell
 			pending.append(dest)
 	costs.erase(origin)
 	return costs
+
+static func move_path(state: BattleState, unit: UnitState, dest: Vector2i) -> Array[Vector2i]:
+	var parents: Dictionary[Vector2i, Vector2i] = {}
+	reachable(state, unit.cell, unit.move_range(), parents)
+	var path: Array[Vector2i] = []
+	while parents.has(dest):
+		path.push_front(dest)
+		dest = parents[dest]
+	return path
 
 static func advance_cells(state: BattleState, unit: UnitState, effect: IroncladAdvanceEffect) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []

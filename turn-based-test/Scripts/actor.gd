@@ -193,10 +193,13 @@ func present_hit(absorbed: int, hp_damage: int, bypass: int) -> void:
 	if sprite and current_health > 0 and not is_dead:
 		sprite.play("idle")
 
-func present_move(target_global_pos: Vector2) -> void:
+func present_move(points: PackedVector2Array) -> void:
 	if sprite: sprite.play("walk")
 	var tween = create_tween()
-	tween.tween_property(self, "global_position", target_global_pos, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if points.size() == 1:
+		tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	for point in points:
+		tween.tween_property(self, "global_position", point, 0.3 / points.size())
 	await tween.finished
 	if not is_dead and sprite:
 		sprite.play("idle")

@@ -3,6 +3,17 @@ extends Node2D
 const ACTOR_SCENE = preload("res://scenes/actor_player.tscn")
 const PAUSE_MENU = preload("res://scenes/pause_menu.tscn")
 
+# Each entry lists the left half. Rotate it to match the opposing spawns.
+const OBSTACLE_SOURCE := 1 # Dark tile with move_cost 0.
+const QUICK_MAPS := {
+	# Split the fight around a solid central island.
+	"Island": [Vector2i(3, 3), Vector2i(3, 4), Vector2i(2, 1), Vector2i(2, 6)],
+	# Two walls leave a fast two-wide central gate and longer edge routes.
+	"Gate": [Vector2i(3, 1), Vector2i(3, 2), Vector2i(3, 5), Vector2i(3, 6)],
+	# Staggered screens let units switch lanes in the middle.
+	"Switchback": [Vector2i(2, 2), Vector2i(2, 3), Vector2i(3, 5)],
+}
+
 @onready var turn_manager: Node = $Tiles/TurnManager
 
 var arena_rect: Rect2
@@ -165,8 +176,20 @@ func _on_new_battle_pressed() -> void:
 func _on_exit_to_menu_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
-# Method called when player clicks "Start Battle!" button
+func _set_obstacles(layout: Array) -> void:
+	var tiles: TileMapLayer = $Tiles
+	for cell in tiles.get_used_cells_by_id(OBSTACLE_SOURCE):
+		tiles.erase_cell(cell)
+	var last := BattleState.DEFAULT_ARENA.end - Vector2i.ONE
+	for cell: Vector2i in layout:
+		tiles.set_cell(cell, OBSTACLE_SOURCE, Vector2i.ZERO)
+		tiles.set_cell(last - cell, OBSTACLE_SOURCE, Vector2i.ZERO)
+
 func start_battle() -> void:
+	if SquadManager.quick_battle:
+		if SquadManager.quick_layout.is_empty():
+			SquadManager.quick_layout = QUICK_MAPS.values().pick_random()
+		_set_obstacles(SquadManager.quick_layout)
 	$PauseMenu.set_process_input(true)
 	push_warning("🎮 Starting battle...")
 	

@@ -198,6 +198,9 @@ func _submit(action: BattleAction) -> bool:
 	if not state:
 		state = capture_battle_state()
 		state.current_unit_id = action.actor_id
+	var path: Array[Vector2i] = []
+	if playback_enabled and SquadManager.quick_battle and action.type == BattleAction.Type.MOVE and state.units.has(action.actor_id):
+		path = BattleGrid.move_path(state, state.units[action.actor_id], action.destination)
 	var events := BattleRules.apply(state, action, battle_state != null)
 	if events.is_empty():
 		return false
@@ -206,7 +209,7 @@ func _submit(action: BattleAction) -> bool:
 	_set_enemy_preview(null)
 	var serial := _turn_serial
 	if playback_enabled:
-		await BattlePlayback.play(tile_map, combat_ui, actors, events)
+		await BattlePlayback.play(tile_map, combat_ui, actors, events, path)
 	if serial != _turn_serial:
 		return false
 	_sync_views(actors, state)
@@ -499,7 +502,7 @@ func _highlight_attack_range(actor: Actor) -> void:
 	var offsets: Array = pattern.relative_cells if pattern and not pattern.relative_cells.is_empty() else BattleGrid.DIRECTIONS
 	for offset: Vector2i in offsets:
 		var cell := unit.cell + offset
-		if battle_state.contains(cell) and offset != Vector2i.ZERO and BattleGrid.covers(unit, cell, selected_skill):
+		if battle_state.tile_cost(cell) < BattleState.BLOCKED and offset != Vector2i.ZERO and BattleGrid.covers(unit, cell, selected_skill):
 			if grid_layer:
 				grid_layer.set_cell(cell, _get_valid_source_id(), ATTACK_ATLAS_COORDS)
 			highlighted_cells.append(cell)
@@ -563,7 +566,7 @@ func _set_enemy_preview(unit: UnitState) -> void:
 	for origin: Vector2i in cells:
 		for offset: Vector2i in offsets:
 			var target := origin + offset
-			if offset == Vector2i.ZERO or not battle_state.contains(target):
+			if offset == Vector2i.ZERO or battle_state.tile_cost(target) >= BattleState.BLOCKED:
 				continue
 			if not taunter or target == taunter.cell:
 				threatened[target] = true

@@ -14,9 +14,11 @@ func _ready() -> void:
 		options_container.hide()
 
 func _on_set_battle_button_pressed() -> void:
+	SquadManager.quick_battle = false
 	get_tree().change_scene_to_file("res://scenes/pre_combat_screen.tscn")
 
 func _on_quick_battle_button_pressed() -> void:
+	SquadManager.quick_battle = true
 	print("⚔️ Quick Battle pressed!")
 	SquadManager.randomize_teams()
 	print("🎲 Player squad: ", SquadManager.squad_classes)

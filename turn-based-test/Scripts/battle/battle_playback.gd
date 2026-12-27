@@ -6,7 +6,7 @@ extends RefCounted
 const Type = BattleEvent.Type
 
 static func play(map: TileMapLayer, ui: Node, actors: Dictionary[int, Actor],
-		events: Array[BattleEvent]) -> void:
+		events: Array[BattleEvent], path: Array[Vector2i] = []) -> void:
 	var presented := false
 	for event in events:
 		var actor: Actor = actors.get(event.actor_id)
@@ -23,7 +23,12 @@ static func play(map: TileMapLayer, ui: Node, actors: Dictionary[int, Actor],
 			Type.MOVEMENT_STARTED:
 				actor.movement_started.emit(actor, map.to_global(map.map_to_local(event.cell)))
 			Type.MOVED:
-				await actor.present_move(map.to_global(map.map_to_local(event.cell)))
+				var points := PackedVector2Array()
+				for cell in path:
+					points.append(map.to_global(map.map_to_local(cell)))
+				if points.is_empty():
+					points.append(map.to_global(map.map_to_local(event.cell)))
+				await actor.present_move(points)
 				actor.display_state.cell = event.cell
 			Type.DAMAGE:
 				target.display_state.health = event.health_after

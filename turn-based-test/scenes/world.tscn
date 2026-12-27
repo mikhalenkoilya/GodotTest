@@ -245,6 +245,20 @@ texture_region_size = Vector2i(32, 32)
 19:10/0 = 0
 20:10/0 = 0
 
+[sub_resource type="Gradient" id="Gradient_obstacle"]
+colors = PackedColorArray(0.095, 0.09, 0.085, 1, 0.045, 0.042, 0.04, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture_obstacle"]
+gradient = SubResource("Gradient_obstacle")
+width = 32
+height = 32
+fill_to = Vector2(0, 1)
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_obstacle"]
+texture = SubResource("GradientTexture_obstacle")
+texture_region_size = Vector2i(32, 32)
+0:0/0 = 0
+
 [sub_resource type="TileSet" id="TileSet_qfnet"]
 tile_size = Vector2i(32, 32)
 custom_data_layer_0/name = "move_cost"
@@ -252,6 +266,7 @@ custom_data_layer_0/type = 2
 custom_data_layer_1/name = ""
 custom_data_layer_1/type = 0
 sources/0 = SubResource("TileSetAtlasSource_4mrxx")
+sources/1 = SubResource("TileSetAtlasSource_obstacle")
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_7r4gi"]
 texture = ExtResource("5_i7141")

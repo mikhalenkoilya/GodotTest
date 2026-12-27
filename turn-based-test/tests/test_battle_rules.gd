@@ -1,5 +1,19 @@
 extends "res://tests/battle_fixture.gd"
 
+func test_move_path_detours_around_blocked_tile():
+	a.class_data.move_range = 4
+	b.cell = Vector2i(1, 0)
+	a.cell = Vector2i(-1, -1)
+	var destination := Vector2i(1, -1)
+	var path := BattleGrid.move_path(state, a, destination)
+	assert_eq(path.size(), 4)
+	var previous := a.cell
+	for cell in path:
+		assert_true(BattleGrid.open(state, cell))
+		assert_eq(BattleGrid.distance(cell - previous), 1)
+		previous = cell
+	assert_eq(previous, destination)
+
 func test_reach_stops_on_all_four_edges_and_respects_shifted_bounds():
 	var rect := Rect2i(-3, 5, 4, 3)
 	var board := BattleState.new({}, rect).clone()
