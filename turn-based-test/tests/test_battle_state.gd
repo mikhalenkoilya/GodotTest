@@ -34,7 +34,7 @@ func _spawn(cell: Vector2i, friendly: bool) -> Actor:
 func test_capture_uses_stable_ids_and_grid_coordinates():
 	ally.taunt_source = enemy
 	var skill: SkillData = load("res://data/skills/overwatch.tres")
-	tm.add_overwatch_watcher(enemy, skill, skill.effects[0])
+	tm._standalone_watchers.append(BattleState.OverwatchState.new(enemy.battle_id, skill, skill.effects[0]))
 	var state := tm.capture_battle_state()
 	var copy := state.clone()
 	assert_eq(copy.round_number, 3)

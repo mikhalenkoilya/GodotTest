@@ -66,7 +66,7 @@ func _make_tm() -> Node:
 	tm.player_ai_config = tm.enemy_ai_config.duplicate()
 	map.add_child(tm)
 	tm.tile_map = map
-	tm.add_to_group("turn_manager") # Actor.move_to / die find us for overwatch/cleanup
+	tm.add_to_group("turn_manager")
 	_nodes.append(tm)
 	return tm
 
@@ -114,7 +114,7 @@ func test_reset_battle_clears_roster_reactions_and_selection() -> void:
 	tm.actor_start_global_pos = Vector2.ONE
 	tm.current_phase = tm.Phase.ATTACK
 	tm.selected_skill = load(OVERWATCH)
-	tm.overwatch_watchers.append({"actor": enemy})
+	tm._standalone_watchers.append(BattleState.OverwatchState.new(enemy.battle_id, tm.selected_skill, tm.selected_skill.effects[0]))
 	tm.is_processing_move = true
 	tm.set_process_unhandled_input(false)
 	tm.reachable_cells[Vector2i.RIGHT] = 1
@@ -126,7 +126,7 @@ func test_reset_battle_clears_roster_reactions_and_selection() -> void:
 	assert_true(tm.friendly_actors.is_empty())
 	assert_true(tm.enemy_actors.is_empty())
 	assert_true(tm.turn_queue.is_empty())
-	assert_true(tm.overwatch_watchers.is_empty())
+	assert_true(tm.capture_battle_state().overwatch_watchers.is_empty())
 	assert_null(tm.current_actor)
 	assert_eq(tm.actor_start_global_pos, Vector2.ZERO)
 	assert_eq(tm.current_phase, tm.Phase.MOVE)
@@ -164,7 +164,7 @@ func test_skill_on_cooldown_falls_back_to_basic_attack():
 	cd.skills = skills
 	var enemy := _spawn(tm, Vector2i(0, 0), false, cd)
 	var player := _spawn(tm, Vector2i(1, 0), true, _cd(12, 30, 20, 2, CROSS_1))
-	enemy.put_skill_on_cooldown(skills[0])
+	enemy.current_cooldowns[skills[0].display_name] = skills[0].cooldown
 
 	var plan := EnemyAI.new().choose_plan(enemy, tm)
 	assert_null(plan.skill, "Skill on cooldown must not be selected")
@@ -241,16 +241,15 @@ func test_sagittarius_enters_overwatch_and_shot_fires():
 	assert_not_null(plan.skill, "No attack possible — AI should enter Overwatch")
 	assert_eq(plan.skill.display_name, "Overwatch")
 
-	await tm._try_move_actor_direct(enemy, plan.move_cell)
-	await tm.execute_skill_for_ai(enemy, plan.skill, null)
-	assert_eq(tm.overwatch_watchers.size(), 1, "AI watcher registered")
-	assert_eq(enemy.current_cooldowns["Overwatch"], 2, "Stance CD set exactly once (by the effect)")
+	await EnemyAI.new().take_turn(enemy, tm)
+	assert_eq(tm.capture_battle_state().overwatch_watchers.size(), 1, "AI watcher registered")
+	assert_eq(enemy.current_cooldowns["Overwatch"], 2, "Stance CD set exactly once")
 
 	# Player steps into the AI watch zone -> reaction fires at the player.
-	var dest: Vector2 = tm.tile_map.to_global(tm.tile_map.map_to_local(plan.move_cell + Vector2i(3, 0)))
-	await tm.resolve_overwatch_reactions(player, dest)
+	var dest: Vector2i = plan.move_cell + Vector2i(3, 0)
+	assert_true(await tm._submit(BattleAction.move(player.battle_id, dest)))
 	assert_eq(player.current_health, 23, "12 dmg: 10 absorbed by armor, 2 to HP")
-	assert_eq(tm.overwatch_watchers.size(), 0, "Stance is one-shot")
+	assert_eq(tm.capture_battle_state().overwatch_watchers.size(), 0, "Stance is one-shot")
 
 # ==============================================================================
 # Execution: move-style (Ironclad Advance)
@@ -286,7 +285,7 @@ func test_ai_phalanx_hits_players_not_allies():
 	assert_not_null(plan.skill)
 	assert_eq(plan.skill.display_name, "Phalanx Thrust")
 
-	await tm.execute_skill_for_ai(enemy, plan.skill, player)
+	assert_true(await tm._submit(BattleAction.cast(enemy.battle_id, plan.skill, player.battle_id)))
 	assert_eq(player.current_armor, 5, "Player in the line takes 15 damage")
 	assert_eq(ally.current_armor, 20, "AI ally in the line must NOT be hit")
 	assert_eq(ally.current_health, 30)
@@ -324,12 +323,13 @@ func test_ai_avoids_lethal_overwatch_but_forced_move_still_triggers_it():
 	var sag_cd := _cd(12, 25, 10, 2, DIA_3_EXCL)
 	var watcher := _spawn(tm, Vector2i(4, 0), true, sag_cd)
 	var ow_skill: SkillData = load(OVERWATCH)
-	tm.add_overwatch_watcher(watcher, ow_skill, ow_skill.effects[0])
+	sag_cd.skills.append(ow_skill)
+	assert_true(await tm._submit(BattleAction.cast(watcher.battle_id, ow_skill)))
 
 	var enemy := _spawn(tm, Vector2i(0, 0), false, _cd(12, 1, 0, 2, CROSS_1)) # 1 HP
 	await EnemyAI.new().take_turn(enemy, tm)
 	assert_false(enemy.is_dead, "Avoid a lethal reaction when holding is possible")
-	assert_eq(tm.overwatch_watchers.size(), 1, "Simulation must not consume a real shot")
+	assert_eq(tm.capture_battle_state().overwatch_watchers.size(), 1, "Simulation must not consume a real shot")
 	assert_eq(_cell(tm, enemy), Vector2i.ZERO)
 	assert_true(tm.direct_moves.is_empty())
 	enemy.taunt_source = watcher
@@ -389,7 +389,7 @@ func test_third_turn_ally_can_finish_the_more_dangerous_target():
 # Cooldown economy through the shared AI execution path
 # ==============================================================================
 
-func test_execute_skill_for_ai_cooldown_once_and_turn_reduction_guard():
+func test_standalone_skill_cooldown_once_and_turn_reduction_guard():
 	var tm := _make_tm()
 	var cd := _cd(14, 30, 20, 2, CROSS_1)
 	var skills: Array[SkillData] = [load(SICA)]
@@ -397,17 +397,17 @@ func test_execute_skill_for_ai_cooldown_once_and_turn_reduction_guard():
 	var enemy := _spawn(tm, Vector2i(0, 0), false, cd)
 	var player := _spawn(tm, Vector2i(1, 0), true, _cd(12, 30, 20, 2, CROSS_1))
 
-	await tm.execute_skill_for_ai(enemy, skills[0], player)
+	assert_true(await tm._submit(BattleAction.cast(enemy.battle_id, skills[0], player.battle_id)))
 	assert_eq(enemy.current_cooldowns["Sica Cut"], 2)
 	assert_true(enemy.skills_used_this_turn.has("Sica Cut"))
-	enemy.reduce_cooldowns() # end of the SAME turn: used-this-turn guard
-	assert_eq(enemy.current_cooldowns["Sica Cut"], 2, "CD must not tick on the cast turn")
-	enemy.reduce_cooldowns() # end of the NEXT turn
-	assert_eq(enemy.current_cooldowns["Sica Cut"], 1)
-
-# ==============================================================================
-# Data fixes
-# ==============================================================================
+	var board: BattleState = tm.capture_battle_state()
+	board.current_unit_id = enemy.battle_id
+	board.turn_queue.append(player.battle_id)
+	BattleRules.apply(board, BattleAction.end_turn(enemy.battle_id))
+	assert_eq(board.units[enemy.battle_id].cooldowns["Sica Cut"], 2)
+	BattleRules.apply(board, BattleAction.end_turn(player.battle_id))
+	BattleRules.apply(board, BattleAction.end_turn(enemy.battle_id))
+	assert_eq(board.units[enemy.battle_id].cooldowns["Sica Cut"], 1)
 
 func test_crupellarius_class_has_ironclad_and_immunity():
 	var cd: ClassData = load("res://data/classes/Crupellarius.tres")
@@ -418,3 +418,27 @@ func test_crupellarius_class_has_ironclad_and_immunity():
 func test_taunt_not_blocked_by_disarm():
 	var skill: SkillData = load("res://data/skills/taunt.tres")
 	assert_false(skill.blocked_by_disarm, "GDD: Disarm does not prevent taunts")
+
+func test_standalone_lethal_skill_matches_live_resolution_without_turn_ticks():
+	var tm := _make_tm() as BareTM
+	tm.playback_enabled = false
+	var cd := _cd(16, 30, 0, 2, CROSS_1)
+	var skill: SkillData = load(SICA)
+	cd.skills.append(skill)
+	var caster := _spawn(tm, Vector2i.ZERO, true, cd)
+	var target := _spawn(tm, Vector2i.RIGHT, false, _cd(10, 4, 5, 2, CROSS_1))
+	var live := tm.capture_battle_state()
+	BattleRules.start(live)
+	var action := BattleAction.cast(caster.battle_id, skill, target.battle_id)
+	BattleRules.apply(live, action)
+	assert_eq(live.result, BattleState.Result.FRIENDLY_WIN)
+	watch_signals(tm)
+	watch_signals(target)
+	assert_true(await tm._submit(action))
+	assert_eq(target.current_health, live.units[target.battle_id].health)
+	assert_eq(target.current_armor, live.units[target.battle_id].armor)
+	assert_eq(caster.current_cooldowns, live.units[caster.battle_id].cooldowns)
+	assert_true(caster.skills_used_this_turn.has(skill.display_name))
+	assert_signal_emit_count(target, "died", 1)
+	assert_signal_emit_count(tm, "game_over", 1)
+	assert_signal_emitted_with_parameters(tm, "game_over", [true])

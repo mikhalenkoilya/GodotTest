@@ -26,6 +26,7 @@ var friendly_actors: Array[Actor] = []
 var enemy_actors: Array[Actor] = []
 var _next_unit_id := 1
 var battle_state: BattleState
+var _standalone_watchers: Array[BattleState.OverwatchState] = []
 var playback_enabled := true
 var _turn_serial := 0
 var _planner: Thread
@@ -96,20 +97,11 @@ func register_actor(actor: Actor) -> void:
 		actor.died.connect(_on_actor_died)
 
 func _on_actor_died(actor: Actor) -> void:
-	# RESTORED: a dead watcher must not keep a pending overwatch stance
-	for w in overwatch_watchers.duplicate():
-		if w["actor"] == actor:
-			overwatch_watchers.erase(w)
-
 	friendly_actors.erase(actor)
 	enemy_actors.erase(actor)
 	turn_queue.erase(actor)
 
 	actor.queue_free()
-	# Live actions advance only after all events have played.
-	if not battle_state:
-		_check_win_conditions()
-		turn_queue_changed.emit()
 
 func _join_planner() -> void:
 	if _planner and _planner.is_started():
@@ -131,7 +123,7 @@ func reset_battle() -> void:
 	friendly_actors.clear()
 	enemy_actors.clear()
 	turn_queue.clear()
-	overwatch_watchers.clear()
+	_standalone_watchers.clear()
 	actor_start_global_pos = Vector2.ZERO
 	is_processing_move = false
 	set_process_unhandled_input(true)
@@ -162,10 +154,9 @@ func capture_battle_state() -> BattleState:
 	for actor in turn_queue:
 		if is_instance_valid(actor) and state.units.has(actor.battle_id):
 			state.turn_queue.append(actor.battle_id)
-	for entry in overwatch_watchers:
-		var watcher: Actor = entry.actor
-		if is_instance_valid(watcher) and state.units.has(watcher.battle_id) and not entry.fired:
-			state.overwatch_watchers.append(BattleState.OverwatchState.new(watcher.battle_id, entry.skill, entry.effect))
+	for watcher in _standalone_watchers:
+		if state.units.has(watcher.unit_id):
+			state.overwatch_watchers.append(BattleState.OverwatchState.new(watcher.unit_id, watcher.skill, watcher.effect))
 	return state
 
 func initialize_game() -> void:
@@ -187,14 +178,13 @@ func _actor_lookup() -> Dictionary[int, Actor]:
 
 func _sync_views(actors: Dictionary[int, Actor], state: BattleState) -> void:
 	BattlePlayback.sync(tile_map, actors, state)
-	# Legacy standalone effects use actor references instead of battle IDs.
-	overwatch_watchers.clear()
-	for watcher in state.overwatch_watchers:
-		overwatch_watchers.append({"actor": actors[watcher.unit_id], "skill": watcher.skill,
-			"effect": watcher.effect, "fired": false})
+	if not battle_state:
+		_standalone_watchers.assign(state.overwatch_watchers)
 	for id in actors:
 		if state.units[id].is_dead:
 			actors[id].died.emit(actors[id])
+			if not battle_state:
+				turn_queue_changed.emit()
 	if combat_ui:
 		combat_ui.refresh_cards()
 
@@ -203,17 +193,10 @@ func _submit(action: BattleAction) -> bool:
 		return false
 	var actors := _actor_lookup()
 	var state := battle_state
-	var events: Array[BattleEvent] = []
-	if state:
-		events = BattleRules.apply(state, action)
-	else:
-		# Standalone encounters without an initiative loop own their turn ticks.
+	if not state:
 		state = capture_battle_state()
 		state.current_unit_id = action.actor_id
-		var resolver := BattleRules.new(state)
-		if resolver.is_legal(action):
-			resolver.resolve(action)
-			events = resolver.events
+	var events := BattleRules.apply(state, action, battle_state != null)
 	if events.is_empty():
 		return false
 	is_processing_move = true
@@ -224,7 +207,9 @@ func _submit(action: BattleAction) -> bool:
 		return false
 	_sync_views(actors, state)
 	is_processing_move = false
-	if battle_state:
+	if not battle_state and state.result != BattleState.Result.ONGOING:
+		game_over.emit(state.result == BattleState.Result.FRIENDLY_WIN)
+	elif battle_state:
 		if events.back().type in [BattleEvent.Type.TURN_STARTED, BattleEvent.Type.GAME_OVER]:
 			_show_turn(actors)
 		elif _is_human_turn():
@@ -435,45 +420,11 @@ func _highlight_move_style_targets(actor: Actor) -> void:
 	for effect in selected_skill.effects:
 		if effect is IroncladAdvanceEffect:
 			var cells := BattleGrid.advance_cells(battle_state, battle_state.units[actor.battle_id], effect)
-			effect.highlight_targets(cells, self)
-
-func execute_skill_for_ai(actor: Actor, skill: SkillData, target: Actor = null, destination_cell := BattleAction.NO_CELL) -> void:
-	if not is_instance_valid(actor) or actor.is_dead:
-		return
-	var target_id := target.battle_id if is_instance_valid(target) else 0
-	await _submit(BattleAction.cast(actor.battle_id, skill, target_id, destination_cell))
-
-
-# MARK: - Overwatch (reaction stance) — RESTORED
-var overwatch_watchers: Array[Dictionary] = []
-
-func add_overwatch_watcher(actor: Actor, skill: SkillData, effect: SkillEffect) -> void:
-	overwatch_watchers.append({"actor": actor, "skill": skill, "effect": effect, "fired": false})
-	actor.put_skill_on_cooldown(skill)  # CD 2; если не выстрелит — урежем до 1 при истечении
-	if is_inside_tree():
-		print("🏹 %s enters Overwatch stance!" % actor.name)
-
-func _is_cell_in_skill_pattern(watcher: Actor, skill: SkillData, cell: Vector2i) -> bool:
-	if not arena_bounds.has_point(cell) or skill.attack_pattern == null: return false
-	var w_cell := tile_map.local_to_map(tile_map.to_local(watcher.global_position))
-	for offset in skill.attack_pattern.relative_cells:
-		if w_cell + offset == cell: return true
-	return false
-
-func resolve_overwatch_reactions(mover: Actor, destination_global: Vector2) -> void:
-	if overwatch_watchers.is_empty(): return
-	var dest_cell := tile_map.local_to_map(tile_map.to_local(destination_global))
-	for w in overwatch_watchers.duplicate():
-		var watcher: Actor = w["actor"]
-		if not is_instance_valid(watcher) or watcher.is_dead or watcher == mover: continue
-		if watcher.is_friendly == mover.is_friendly: continue
-		if not _is_cell_in_skill_pattern(watcher, w["skill"], dest_cell): continue
-		w["fired"] = true
-		overwatch_watchers.erase(w)  # стойка одноразовая
-		await w["effect"].react(watcher, mover, self)
-
-func _resolve_attack(attacker: Actor, target: Actor) -> void:
-	await _submit(BattleAction.attack(attacker.battle_id, target.battle_id))
+			var source := _get_valid_source_id()
+			for cell in cells:
+				grid_layer.set_cell(cell, source, HIGHLIGHT_ATLAS_COORDS)
+				highlighted_cells.append(cell)
+			return
 
 # MARK: - AI Logic (Per-Actor)
 func _execute_ai_turn(serial: int) -> void:
@@ -496,34 +447,7 @@ func _execute_ai_turn(serial: int) -> void:
 		if serial != _turn_serial or not await _submit(action):
 			return
 	
-func _find_closest_friendly(enemy: Actor) -> Actor:
-	var closest: Actor = null
-	var min_dist = 99999
-	var enemy_cell = tile_map.local_to_map(tile_map.to_local(enemy.global_position))
-
-	for player in friendly_actors:
-		if is_instance_valid(player) and not player.is_dead:
-			var p_cell = tile_map.local_to_map(tile_map.to_local(player.global_position))
-			var dist = abs(enemy_cell.x - p_cell.x) + abs(enemy_cell.y - p_cell.y)
-			if dist < min_dist:
-				min_dist = dist
-				closest = player
-	return closest
-
 # MARK: - Grid & Highlighting Helpers
-func _is_cell_in_attack_pattern(actor_cell: Vector2i, target_cell: Vector2i, actor: Actor) -> bool:
-	var pattern: AttackPattern = null
-	if is_instance_valid(actor):
-		pattern = actor.current_basic_attack_pattern
-	if pattern == null and actor.class_data:
-		pattern = actor.class_data.attack_pattern
-
-	if pattern == null or pattern.relative_cells.is_empty():
-		return (abs(target_cell.x - actor_cell.x) + abs(target_cell.y - actor_cell.y)) <= 1
-	for offset in pattern.relative_cells:
-		if actor_cell + offset == target_cell: return true
-	return false
-
 func _get_tile_cost(cell: Vector2i) -> int:
 	if battle_state:
 		return battle_state.tile_cost(cell)
@@ -534,10 +458,6 @@ func _get_tile_cost(cell: Vector2i) -> int:
 	if not tile_data: return 1
 	var cost = tile_data.get_custom_data("move_cost")
 	return BattleState.BLOCKED if cost <= 0 else cost
-
-func _calculate_reachable_cells(start_cell: Vector2i, max_cost: int) -> Dictionary:
-	var state := battle_state if battle_state else capture_battle_state()
-	return BattleGrid.reachable(state, start_cell, max_cost)
 
 func _highlight_available_moves(actor: Actor) -> void:
 	_clear_highlight()
@@ -569,15 +489,6 @@ func _clear_highlight() -> void:
 	reachable_cells.clear()
 
 # MARK: - Movement & Collision Helpers
-func _try_move_actor_direct(actor: Actor, target_cell: Vector2i) -> bool:
-	return await _submit(BattleAction.move(actor.battle_id, target_cell))
-
-func _is_cell_occupied(cell: Vector2i) -> bool:
-	for actor in friendly_actors + enemy_actors:
-		if is_instance_valid(actor) and not actor.is_dead:
-			if cell == tile_map.local_to_map(tile_map.to_local(actor.global_position)): return true
-	return false
-
 func _get_actor_at_cell(cell: Vector2i, list: Array[Actor]) -> Actor:
 	for actor in list:
 		if is_instance_valid(actor) and not actor.is_dead:
@@ -622,15 +533,6 @@ func _update_attack_cursor(target_cell: Vector2i) -> void:
 		Input.set_custom_mouse_cursor(CURSOR_SWORD, Input.CURSOR_ARROW, CURSOR_HOTSPOT)
 	else:
 		Input.set_custom_mouse_cursor(CURSOR_DEFAULT, Input.CURSOR_ARROW, CURSOR_HOTSPOT)
-
-func _check_win_conditions() -> void:
-	var live_friendlies = friendly_actors.filter(func(a): return is_instance_valid(a) and not a.is_dead)
-	var live_enemies = enemy_actors.filter(func(e): return is_instance_valid(e) and not e.is_dead)
-
-	if live_friendlies.is_empty():
-		game_over.emit(false)
-	elif live_enemies.is_empty():
-		game_over.emit(true)
 
 # MARK: - Queue Hover Highlight
 func highlight_actor_from_queue(unit_id: int) -> void:

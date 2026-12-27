@@ -30,21 +30,27 @@ static func _expire(unit: UnitState, expiry: Modifier.Expiry) -> void:
 			unit.modifiers.erase(modifier)
 			unit.rebuild_armor()
 
-static func begin(state: BattleState, events: Array[BattleEvent]) -> void:
+## Also collect survivors for initiative so beginning a turn only scans the roster once.
+static func check_victory(state: BattleState, events: Array[BattleEvent], alive: Array[int] = []) -> bool:
 	var friendly := false
 	var enemy := false
-	var alive: Array[int] = []
 	for unit: UnitState in state.units.values():
 		if unit.is_dead:
 			continue
 		alive.append(unit.id)
 		friendly = friendly or unit.is_friendly
 		enemy = enemy or not unit.is_friendly
-	state.current_phase = BattleState.Phase.MOVE
 	if not friendly or not enemy:
 		state.result = BattleState.Result.FRIENDLY_WIN if friendly else BattleState.Result.ENEMY_WIN
 		state.turn_queue.clear()
 		events.append(BattleEvent.new(BattleEvent.Type.GAME_OVER, 0))
+		return true
+	return false
+
+static func begin(state: BattleState, events: Array[BattleEvent]) -> void:
+	state.current_phase = BattleState.Phase.MOVE
+	var alive: Array[int] = []
+	if check_victory(state, events, alive):
 		return
 	while not state.turn_queue.is_empty() and state.turn_queue.front() not in alive:
 		state.turn_queue.pop_front()

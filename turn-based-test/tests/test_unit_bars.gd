@@ -28,7 +28,8 @@ func test_bars_created_under_actor():
 func test_bars_follow_damage():
 	var a := _make_actor(false)
 	var bars := a.get_node("UnitBars") as UnitBars
-	await a.take_damage(15, 0.0, null) # 20 armor -> 5
+	a.current_armor = 5
+	await a.present_hit(15, 0, 0)
 	await wait_seconds(0.4)
 	assert_eq(a.current_armor, 5)
 	assert_eq(bars.get_armor_bar_max(), 20)

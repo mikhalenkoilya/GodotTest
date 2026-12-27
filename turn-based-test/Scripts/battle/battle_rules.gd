@@ -30,11 +30,16 @@ static func cancel_move(battle: BattleState) -> void:
 	battle.current_phase = BattleState.Phase.MOVE
 
 ## Invalid actions produce no events and leave the input untouched.
-static func apply(battle: BattleState, action: BattleAction) -> Array[BattleEvent]:
+## Standalone encounters own their turn clock and can defer the turn boundary.
+static func apply(battle: BattleState, action: BattleAction, advance_turn := true) -> Array[BattleEvent]:
 	var resolver := BattleRules.new(battle)
-	if resolver.is_legal(action):
-		if resolver.resolve(action):
-			BattleTurns.finish(battle, resolver.events)
+	if not resolver.is_legal(action):
+		return []
+	var turn_ended := resolver._resolve(action)
+	if turn_ended and advance_turn:
+		BattleTurns.finish(battle, resolver.events)
+	elif not advance_turn and resolver.events.any(func(event: BattleEvent): return event.type == Type.DEATH):
+		BattleTurns.check_victory(battle, resolver.events)
 	return resolver.events
 
 func is_legal(action: BattleAction) -> bool:
@@ -88,7 +93,7 @@ func _supports_target(effect: SkillEffect) -> bool:
 		or effect is HookEffect or effect is PullEffect or effect is KnockbackEffect)
 
 ## Resolve a validated action. Return whether the turn must advance.
-func resolve(action: BattleAction) -> bool:
+func _resolve(action: BattleAction) -> bool:
 	var actor := state.units[action.actor_id]
 	var target: UnitState = state.units.get(action.target_id)
 	match action.type:
