@@ -7,10 +7,6 @@ const ACTOR_SCENE = preload("res://scenes/actor_player.tscn")
 var enemy_squad_classes: Array[String] = []
 
 func _ready() -> void:
-	# 🆕 QUICK BATTLE LOGIC: 
-	# Generate a random 3v3 squad for the PLAYER (unique classes only)
-	SquadManager.squad_classes = SquadManager.generate_random_unique_squad(3)
-	
 	_spawn_squad()
 	
 	if turn_manager:
