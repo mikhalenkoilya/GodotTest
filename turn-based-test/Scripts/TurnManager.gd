@@ -40,6 +40,10 @@ var actor_start_global_pos: Vector2 = Vector2.ZERO
 # MARK: - Grid & Highlighting
 var reachable_cells: Dictionary = {}
 var highlighted_cells: Array[Vector2i] = []
+var _preview_enemy: UnitState
+var _preview_edges := PackedVector2Array()
+var _attack_preview_edges := PackedVector2Array()
+const PREVIEW_WIDTH := 2.0
 const TILE_SOURCE_ID = 1
 const HIGHLIGHT_ATLAS_COORDS = Vector2i(0, 0)
 const ATTACK_ATLAS_COORDS = Vector2i(1, 0)
@@ -201,6 +205,7 @@ func _submit(action: BattleAction) -> bool:
 		return false
 	var was_ai_player := SquadManager.ai_player
 	is_processing_move = true
+	_set_enemy_preview(null)
 	var serial := _turn_serial
 	if playback_enabled:
 		await BattlePlayback.play(tile_map, combat_ui, actors, events)
@@ -223,6 +228,7 @@ func _get_actor_initiative(actor: Actor) -> int:
 	return actor.class_data.initiative if actor.class_data else 0
 
 func _clear_turn_selection() -> void:
+	_set_enemy_preview(null)
 	_clear_highlight()
 	current_actor = null
 	current_phase = Phase.MOVE
@@ -527,6 +533,93 @@ func _snap_all_actors_to_grid() -> void:
 		if is_instance_valid(actor):
 			var cell = tile_map.local_to_map(tile_map.to_local(actor.global_position))
 			actor.global_position = tile_map.to_global(tile_map.map_to_local(cell))
+
+func _process(_delta: float) -> void:
+	if Engine.is_editor_hint() or not battle_state or not _is_human_turn():
+		return
+	var enemy: Actor
+	if not get_viewport().gui_get_hovered_control():
+		var cell := tile_map.local_to_map(tile_map.get_local_mouse_position())
+		enemy = _get_actor_at_cell(cell, enemy_actors)
+	_set_enemy_preview(_unit_for(enemy) if enemy else null)
+
+func _set_enemy_preview(unit: UnitState) -> void:
+	if unit == _preview_enemy:
+		return
+	_preview_enemy = unit
+	_preview_edges.clear()
+	_attack_preview_edges.clear()
+	queue_redraw()
+	if not unit:
+		return
+	var cells := BattleGrid.reachable(battle_state, unit.cell, unit.move_range())
+	# Include the starting tile so the outline wraps around the enemy too.
+	cells[unit.cell] = 0
+	if unit.is_stunned:
+		_preview_edges = _outline_edges(cells)
+		return
+
+	var offsets := _threat_offsets(unit)
+	var taunter: UnitState = battle_state.units.get(unit.taunt_source_id)
+	var threatened := {}
+	for origin: Vector2i in cells:
+		for offset: Vector2i in offsets:
+			var target := origin + offset
+			if offset == Vector2i.ZERO or not battle_state.contains(target):
+				continue
+			if not taunter or target == taunter.cell:
+				threatened[target] = true
+	_attack_preview_edges = _outline_edges(threatened)
+	_preview_edges = _outline_edges(cells, threatened)
+
+func _threat_offsets(unit: UnitState) -> Dictionary:
+	var offsets := {}
+	if not unit.is_disarmed:
+		var pattern := unit.basic_pattern()
+		var basic: Array = pattern.relative_cells if pattern and not pattern.relative_cells.is_empty() else BattleGrid.DIRECTIONS
+		for offset in basic:
+			offsets[offset] = true
+	if not unit.class_data:
+		return offsets
+	for skill in unit.class_data.skills:
+		if not unit.can_use_skill(skill) or skill.effects.is_empty():
+			continue
+		if not skill.requires_target:
+			# Overwatch threatens its trigger area. Movement and buffs have no targets.
+			for effect in skill.effects:
+				if effect is OverwatchEffect and skill.attack_pattern:
+					for offset in skill.attack_pattern.relative_cells:
+						offsets[offset] = true
+			continue
+		for x in range(-skill.cast_range, skill.cast_range + 1):
+			for y in range(-skill.cast_range, skill.cast_range + 1):
+				var offset := Vector2i(x, y)
+				if BattleGrid.skill_covers(skill, offset):
+					offsets[offset] = true
+	return offsets
+
+func _outline_edges(cells: Dictionary, attack_cells: Dictionary = {}) -> PackedVector2Array:
+	var edges := PackedVector2Array()
+	var half_size := Vector2(tile_map.tile_set.tile_size) * 0.5
+	for cell: Vector2i in cells:
+		var center := tile_map.map_to_local(cell)
+		for step: Vector2i in BattleGrid.DIRECTIONS:
+			if cells.has(cell + step):
+				continue
+			var midpoint := center + Vector2(step) * half_size
+			# Inset blue where both outlines follow the same tile edge.
+			if attack_cells.has(cell) != attack_cells.has(cell + step):
+				midpoint -= Vector2(step) * PREVIEW_WIDTH
+			var tangent := Vector2(step).orthogonal() * half_size
+			edges.append(midpoint - tangent)
+			edges.append(midpoint + tangent)
+	return edges
+
+func _draw() -> void:
+	if not _attack_preview_edges.is_empty():
+		draw_multiline(_attack_preview_edges, Color("#ff3845"), PREVIEW_WIDTH)
+	if not _preview_edges.is_empty():
+		draw_multiline(_preview_edges, Color("#268aff"), PREVIEW_WIDTH)
 
 func _update_hover_stats() -> void:
 	if not tile_map: return

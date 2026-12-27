@@ -53,6 +53,50 @@ func test_card_lists_active_statuses_during_playback_and_clears_on_refresh():
 	assert_false(card.status_label.visible)
 	assert_eq(card.status_label.text, "")
 
+func test_enemy_preview_only_outlines_exposed_edges_and_preserves_moves():
+	var moves := tm.reachable_cells.duplicate()
+	var enemy := tm.battle_state.units[defender.battle_id]
+	enemy.class_data.move_range = 1
+	tm._set_enemy_preview(enemy)
+	# Top edge of the arena, with the attacker blocking the left tile.
+	# The origin, right and lower tiles form an L with eight exposed edges.
+	assert_eq(tm._preview_edges.size(), 16)
+	# Combined melee reach spans rows of 4, 3 and 1 tiles, including the attacker.
+	assert_eq(tm._attack_preview_edges.size(), 28)
+	assert_eq(tm.reachable_cells, moves)
+	tm._set_enemy_preview(null)
+	assert_true(tm._preview_edges.is_empty())
+	assert_true(tm._attack_preview_edges.is_empty())
+
+func test_preview_includes_ready_net_even_when_disarmed_but_respects_cooldown():
+	var enemy := tm.battle_state.units[defender.battle_id]
+	var net := preload("res://data/skills/net.tres")
+	enemy.class_data.skills.append(net)
+	enemy.is_disarmed = true
+	enemy.class_data.move_range = 1
+	tm._set_enemy_preview(enemy)
+	assert_true(tm._threat_offsets(enemy).has(Vector2i(2, 0)))
+	assert_false(tm._threat_offsets(enemy).has(Vector2i.RIGHT))
+	# Only reachable by moving one tile right before throwing the net.
+	var far_corner := tm.tile_map.map_to_local(Vector2i(4, 0)) + Vector2(tm.tile_map.tile_set.tile_size) * 0.5
+	assert_true(tm._attack_preview_edges.has(far_corner))
+	tm._set_enemy_preview(null)
+	enemy.cooldowns[net.display_name] = 1
+	tm._set_enemy_preview(enemy)
+	assert_true(tm._attack_preview_edges.is_empty())
+
+func test_rooted_enemy_can_still_threaten_tiles_until_disarmed():
+	var enemy := tm.battle_state.units[defender.battle_id]
+	enemy.is_rooted = true
+	enemy.attack_pattern = AttackPattern.new()
+	enemy.attack_pattern.relative_cells = [Vector2i(2, 0), Vector2i(0, 2)]
+	tm._set_enemy_preview(enemy)
+	assert_eq(tm._attack_preview_edges.size(), 16)
+	tm._set_enemy_preview(null)
+	enemy.is_disarmed = true
+	tm._set_enemy_preview(enemy)
+	assert_true(tm._attack_preview_edges.is_empty())
+
 func test_corner_highlights_and_outside_clicks_stay_in_bounds():
 	assert_eq(tm.battle_state.arena_bounds, Rect2i(0, 0, 8, 8))
 	assert_false(tm.reachable_cells.has(Vector2i.LEFT))
