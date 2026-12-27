@@ -31,11 +31,8 @@ func update_ui() -> void:
 	var class_data = SquadManager.get_class_data(slot_index, squad)
 	if class_data:
 		class_name_label.text = class_data.display_name
-		if class_data.sprite_texture:
-			sprite_rect.texture = class_data.sprite_texture
-			sprite_rect.visible = true
-		else:
-			sprite_rect.visible = false
+		sprite_rect.texture = class_data.selection_art if class_data.selection_art else class_data.sprite_texture
+		sprite_rect.visible = sprite_rect.texture != null
 			
 		hp_label.text = "❤️ HP: " + str(class_data.max_hp)
 		dmg_label.text = "⚔️ DMG: " + str(class_data.attack_damage)

@@ -12,6 +12,7 @@ extends Resource
 @export var attack_pattern: AttackPattern # шаблон атаки
 
 @export var sprite_texture: Texture2D
+@export var selection_art: Texture2D
 @export var sprite_frames: SpriteFrames
 
 @export var skills: Array[SkillData] = []
