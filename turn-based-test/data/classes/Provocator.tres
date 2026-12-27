@@ -4,7 +4,8 @@
 [ext_resource type="Resource" uid="uid://bgrd7suqf07rr" path="res://data/AttackShapes/square_3x3.tres" id="1_fsbkj"]
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="2_fsbkj"]
 [ext_resource type="Resource" uid="uid://b53t42ga8046p" path="res://data/skills/taunt.tres" id="4_h5c7b"]
-[ext_resource type="Texture2D" path="res://ART/Provoc.png" id="4_n0sen"]
+[ext_resource type="Texture2D" path="res://data/classes/art/ProvocatorPortrait.png" id="4_n0sen"]
+[ext_resource type="Texture2D" path="res://data/classes/art/ProvocatorArt.png" id="7_art"]
 
 [resource]
 script = ExtResource("1_e8wf7")
@@ -16,5 +17,6 @@ initiative = 4
 max_armor = 30
 attack_pattern = ExtResource("1_fsbkj")
 sprite_texture = ExtResource("4_n0sen")
+selection_art = ExtResource("7_art")
 skills = Array[ExtResource("2_fsbkj")]([ExtResource("4_h5c7b")])
 metadata/_custom_type_script = "uid://b217idjjy25pn"

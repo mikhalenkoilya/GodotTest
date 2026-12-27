@@ -4,7 +4,8 @@
 [ext_resource type="Script" uid="uid://b217idjjy25pn" path="res://Scripts/class_data.gd" id="1_pgf8t"]
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="2_4ll2s"]
 [ext_resource type="Resource" uid="uid://dhq4w7rks2v1n" path="res://data/skills/hook.tres" id="4_d5lh6"]
-[ext_resource type="Texture2D" path="res://ART/Laqu.png" id="4_h7f0u"]
+[ext_resource type="Texture2D" path="res://data/classes/art/LaqueariusPortrait.png" id="4_h7f0u"]
+[ext_resource type="Texture2D" path="res://data/classes/art/LaqueariusArt.png" id="7_art"]
 
 [resource]
 script = ExtResource("1_pgf8t")
@@ -15,5 +16,6 @@ initiative = 9
 max_armor = 15
 attack_pattern = ExtResource("1_4ll2s")
 sprite_texture = ExtResource("4_h7f0u")
+selection_art = ExtResource("7_art")
 skills = Array[ExtResource("2_4ll2s")]([ExtResource("4_d5lh6")])
 metadata/_custom_type_script = "uid://b217idjjy25pn"

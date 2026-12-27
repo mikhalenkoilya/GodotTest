@@ -4,7 +4,8 @@
 [ext_resource type="Resource" uid="uid://bgrd7suqf07rr" path="res://data/AttackShapes/square_3x3.tres" id="1_s478x"]
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="2_sxf7w"]
 [ext_resource type="SpriteFrames" uid="uid://bywsnduprwm76" path="res://data/abilities/warrior.res" id="4_qr85a"]
-[ext_resource type="Texture2D" path="res://ART/Crup.png" id="5_qr85a"]
+[ext_resource type="Texture2D" path="res://data/classes/art/CrupellariusPortrait.png" id="5_qr85a"]
+[ext_resource type="Texture2D" path="res://data/classes/art/CrupellariusArt.png" id="7_art"]
 [ext_resource type="Resource" path="res://data/skills/ironclad_advance.tres" id="6_ironclad"]
 
 [resource]
@@ -17,6 +18,7 @@ initiative = 2
 max_armor = 35
 attack_pattern = ExtResource("1_s478x")
 sprite_texture = ExtResource("5_qr85a")
+selection_art = ExtResource("7_art")
 sprite_frames = ExtResource("4_qr85a")
 skills = Array[ExtResource("2_sxf7w")]([ExtResource("6_ironclad")])
 immune_to_forced_movement = true

@@ -4,7 +4,8 @@
 [ext_resource type="Script" uid="uid://b217idjjy25pn" path="res://Scripts/class_data.gd" id="1_wpc2r"]
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="2_55ntc"]
 [ext_resource type="SpriteFrames" uid="uid://bywsnduprwm76" path="res://data/abilities/warrior.res" id="4_21tbg"]
-[ext_resource type="Texture2D" path="res://ART/SG.png" id="5_rc4dn"]
+[ext_resource type="Texture2D" path="res://data/classes/art/SagittariusPortrait.png" id="5_rc4dn"]
+[ext_resource type="Texture2D" path="res://data/classes/art/SagittariusArt.png" id="7_art"]
 [ext_resource type="Resource" path="res://data/skills/overwatch.tres" id="6_ovwch"]
 
 [resource]
@@ -17,6 +18,7 @@ initiative = 14
 max_armor = 10
 attack_pattern = ExtResource("1_21tbg")
 sprite_texture = ExtResource("5_rc4dn")
+selection_art = ExtResource("7_art")
 sprite_frames = ExtResource("4_21tbg")
 skills = Array[ExtResource("2_55ntc")]([ExtResource("6_ovwch")])
 metadata/_custom_type_script = "uid://b217idjjy25pn"

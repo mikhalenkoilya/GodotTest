@@ -4,7 +4,8 @@
 [ext_resource type="Script" uid="uid://b217idjjy25pn" path="res://Scripts/class_data.gd" id="1_ioj6t"]
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="2_olf7j"]
 [ext_resource type="Resource" uid="uid://cdisarskill01" path="res://data/skills/disarm.tres" id="3_disrm"]
-[ext_resource type="Texture2D" path="res://ART/Scissor.png" id="4_28j1a"]
+[ext_resource type="Texture2D" path="res://data/classes/art/ScissorPortrait.png" id="4_28j1a"]
+[ext_resource type="Texture2D" path="res://data/classes/art/ScissorArt.png" id="7_art"]
 
 [resource]
 script = ExtResource("1_ioj6t")
@@ -16,5 +17,6 @@ initiative = 6
 max_armor = 25
 attack_pattern = ExtResource("1_olf7j")
 sprite_texture = ExtResource("4_28j1a")
+selection_art = ExtResource("7_art")
 skills = Array[ExtResource("2_olf7j")]([ExtResource("3_disrm")])
 metadata/_custom_type_script = "uid://b217idjjy25pn"

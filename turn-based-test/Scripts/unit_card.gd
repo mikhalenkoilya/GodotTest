@@ -1,7 +1,10 @@
 class_name UnitCard
 extends PanelContainer
 
-const CARD_SIZE := Vector2(320, 104)
+const CARD_SIZE := Vector2(320, 208)
+const CARD_PADDING := 10
+const ART_SIZE := CARD_SIZE.y - 2 * CARD_PADDING
+const INFO_WIDTH := 153
 
 var _unit: UnitState = null
 var portrait: TextureRect
@@ -23,29 +26,32 @@ func _ready() -> void:
 	_sb.border_color = Color(0.72, 0.55, 0.25, 0.75) # Default fallback
 	_sb.set_border_width_all(3)                      # 🆕 3px border
 	_sb.set_corner_radius_all(3)                     # 🆕 3px corner radius
-	_sb.set_content_margin_all(10)
+	_sb.set_content_margin_all(CARD_PADDING)
 	add_theme_stylebox_override("panel", _sb)
 
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 10)
-	add_child(row)
-
+	# Let the stats overlap the faded edge of the artwork.
 	portrait = TextureRect.new()
-	portrait.custom_minimum_size = Vector2(64, 64)
+	portrait.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	portrait.custom_minimum_size = Vector2(ART_SIZE, ART_SIZE)
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var art_material := ShaderMaterial.new()
+	art_material.shader = preload("res://Scripts/card_art_fade.gdshader")
+	portrait.material = art_material
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(portrait)
+	add_child(portrait)
 
 	var info := VBoxContainer.new()
 	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	info.add_theme_constant_override("separation", 5)
-	row.add_child(info)
+	info.custom_minimum_size.x = INFO_WIDTH
+	info.size_flags_horizontal = Control.SIZE_SHRINK_END
+	info.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	info.add_theme_constant_override("separation", 8)
+	add_child(info)
 
 	name_label = Label.new()
-	name_label.add_theme_font_size_override("font_size", 15)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.add_theme_font_size_override("font_size", 14)
 	name_label.add_theme_color_override("font_color", Color(0.95, 0.88, 0.7))
 	info.add_child(name_label)
 
@@ -97,7 +103,9 @@ func bind(unit: UnitState) -> void:
 	_unit = unit
 	if unit == null: return
 	name_label.text = unit.class_data.display_name if unit.class_data else "Unit %d" % unit.id
-	portrait.texture = unit.class_data.sprite_texture if unit.class_data else null
+	portrait.texture = unit.class_data.selection_art if unit.class_data else null
+	if not portrait.texture and unit.class_data:
+		portrait.texture = unit.class_data.sprite_texture
 	
 	# 🆕 Update border color based on faction
 	if _sb:

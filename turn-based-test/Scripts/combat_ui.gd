@@ -3,7 +3,7 @@ extends Node
 signal skill_selected(skill: SkillData)
 signal basic_attack_selected()
 
-const QUEUE_ICON_SIZE := Vector2(44, 44)
+const QUEUE_ICON_SIZE := Vector2(66, 66)
 const QUEUE_PANEL_HEIGHT := 96
 const DOCK_MARGIN := 16.0
 const DOCK_HEIGHT := 64.0
