@@ -47,6 +47,10 @@ func plan_turn(state: BattleState) -> Plan:
 	completed_depth = 0
 	_fallback = Plan.new()
 	_deadline_usec = Time.get_ticks_usec() + _budget_ms * 1000 if _budget_ms else 0
+	# A taunted unit has only one turn to resolve, regardless of search settings.
+	if state.current_unit_id and state.units[state.current_unit_id].taunt_source_id:
+		var forced := _rank_turns(state, 1)
+		return forced[0] if not forced.is_empty() else Plan.new()
 	var best := Plan.new()
 	for depth in range(1 if _budget_ms else _depth, _depth + 1):
 		var plan := _search(state, depth, true)
@@ -105,15 +109,16 @@ func _rank_turns(state: BattleState, limit: int) -> Array[Plan]:
 	if forced:
 		var target := state.units[actor.taunt_source_id]
 		var closest := actor.cell
-		var distance := INF
+		var distance := BattleGrid.distance(target.cell - actor.cell)
+		var can_attack := false
 		for cell: Vector2i in positions:
 			var offset := target.cell - cell
-			var pattern := actor.basic_pattern()
-			var covers := offset in pattern.relative_cells if pattern else BattleGrid.distance(offset) == 1
-			var cost := BattleGrid.distance(offset) - (2000 if covers else 0)
-			if cost < distance:
+			var covers := not actor.is_disarmed and BattleGrid.basic_covers(actor, offset)
+			var steps := BattleGrid.distance(offset)
+			if (covers and not can_attack) or (covers == can_attack and steps < distance):
 				closest = cell
-				distance = cost
+				distance = steps
+				can_attack = covers
 		positions = {closest: positions[closest]}
 	for cell: Vector2i in positions:
 		if not choices.is_empty() and _out_of_time():

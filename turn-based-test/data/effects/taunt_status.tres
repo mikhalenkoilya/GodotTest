@@ -6,5 +6,5 @@
 script = ExtResource("1_status")
 status_name = "Taunt"
 type = 5
-description = "Forces the target to prioritize moving toward and attacking the Provocator on their turn."
+description = "On its next turn, this unit automatically approaches the taunter and makes a basic attack if able."
 metadata/_custom_type_script = "uid://c7dbtt235wfdw"

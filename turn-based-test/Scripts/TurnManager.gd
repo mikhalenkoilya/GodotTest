@@ -286,7 +286,9 @@ func _show_turn(actors: Dictionary[int, Actor]) -> void:
 			_complete_actor_turn()
 
 func _is_human_turn() -> bool:
-	return not is_processing_move and is_instance_valid(current_actor) and current_actor.is_friendly and not SquadManager.ai_player
+	return (not is_processing_move and is_instance_valid(current_actor)
+		and current_actor.is_friendly and not SquadManager.ai_player
+		and _unit_for(current_actor).taunt_source_id == BattleState.NO_UNIT)
 
 func request_end_turn() -> void:
 	if _is_human_turn() and not is_processing_move:

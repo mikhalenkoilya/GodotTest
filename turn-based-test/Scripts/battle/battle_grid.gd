@@ -55,6 +55,9 @@ static func covers(unit: UnitState, cell: Vector2i, skill: SkillData = null) -> 
 	var offset := cell - unit.cell
 	if skill:
 		return skill_covers(skill, offset)
+	return basic_covers(unit, offset)
+
+static func basic_covers(unit: UnitState, offset: Vector2i) -> bool:
 	var pattern := unit.basic_pattern()
 	if not pattern or pattern.relative_cells.is_empty():
 		return distance(offset) == 1

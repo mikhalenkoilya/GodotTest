@@ -106,6 +106,34 @@ func test_hover_fade_cannot_hide_a_new_attack():
 	assert_true(hud.target_card.visible)
 	assert_eq(hud.target_card.modulate.a, 1.0)
 
+func _taunt_player(move_range: int) -> void:
+	tm.playback_enabled = false
+	var taunt := preload("res://data/skills/taunt.tres")
+	defender.class_data.skills.append(taunt)
+	attacker.class_data.move_range = move_range
+	var state := tm.battle_state
+	state.units[2].cell = Vector2i(3, 0)
+	state.current_unit_id = 2
+	state.turn_queue.assign([1])
+	await tm._submit(BattleAction.cast(2, taunt, 1))
+	assert_eq(tm.current_actor, attacker)
+	assert_false(tm._is_human_turn())
+	tm.request_end_turn()
+	assert_eq(state.units[1].taunt_source_id, 2)
+	await wait_seconds(0.6)
+	assert_eq(state.units[1].taunt_source_id, 0)
+	assert_true(tm._is_human_turn())
+
+func test_taunted_player_automatically_moves_and_attacks():
+	await _taunt_player(2)
+	assert_eq(tm.battle_state.units[1].cell, Vector2i(2, 0))
+	assert_eq(defender.current_armor, 0)
+
+func test_taunted_player_closes_distance_when_out_of_reach():
+	await _taunt_player(1)
+	assert_eq(tm.battle_state.units[1].cell, Vector2i.RIGHT)
+	assert_eq(defender.current_armor, 10)
+
 func test_reset_discards_in_flight_ai_plan():
 	tm.playback_enabled = false
 	tm.request_end_turn()
