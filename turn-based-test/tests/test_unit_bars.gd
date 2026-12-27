@@ -25,6 +25,23 @@ func test_bars_created_under_actor():
 	assert_not_null(bars)
 	assert_true(bars.position.y > 0.0, "bars sit below the actor origin")
 
+func test_only_hovered_fighters_bars_draw_over_models():
+	var fighter := _make_actor(true)
+	var neighbor := _make_actor(true)
+	var bars := fighter.get_node("UnitBars") as UnitBars
+	var other := neighbor.get_node("UnitBars") as UnitBars
+	var offset := Vector2.DOWN * bars.cell_size
+	neighbor.position = offset
+	assert_lt(fighter.z_index + bars.z_index, neighbor.z_index)
+	bars._update_hover(Vector2.ZERO, false)
+	other._update_hover(-offset, false)
+	assert_gt(fighter.z_index + bars.z_index, neighbor.z_index)
+	assert_lt(neighbor.z_index + other.z_index, fighter.z_index)
+	bars._update_hover(offset, false)
+	assert_lt(bars.z_index, 0)
+	bars._update_hover(Vector2.ZERO, true)
+	assert_lt(bars.z_index, 0)
+
 func test_bars_follow_damage():
 	var a := _make_actor(false)
 	var bars := a.get_node("UnitBars") as UnitBars

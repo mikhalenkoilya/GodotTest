@@ -1,6 +1,6 @@
 class_name UnitBars
 extends Node2D
-## Cell-anchored HP + Armor bars, confined to the bottom strip of the unit's tile.
+## Cell-anchored HP + Armor bars below the gladiator's feet.
 ## Split into segments of 10 HP / Armor (last segment = the remainder), with
 ## segment WIDTH proportional to its points — so a full bar is always completely
 ## filled and never looks like the unit took damage. Armor sits ABOVE HP.
@@ -12,7 +12,7 @@ extends Node2D
 
 @export var cell_size: float = 32.0        # auto-read from the tilemap when available
 @export var side_margin: float = 1.0       # inset from the cell's left/right edges
-@export var bottom_margin: float = 1.0     # inset from the cell's bottom edge
+@export var bottom_margin: float = 4.0     # clearance below the cell's bottom edge
 @export var armor_height: float = 3.0      # thin bars
 @export var hp_height: float = 3.0
 @export var gap: float = 1.0               # vertical gap between the two bars
@@ -40,6 +40,7 @@ var _last_armor_max: int = -1
 
 
 func _ready() -> void:
+	z_index = -1  # Relative to the actor, behind all standing fighters.
 	_unit = (get_parent() as Actor).display_state
 	_detect_cell_size()
 	_layout()
@@ -68,9 +69,13 @@ func _detect_cell_size() -> void:
 
 func _layout() -> void:
 	_width = maxf(cell_size - 2.0 * side_margin, 4.0)
-	var total_h: float = armor_height + gap + hp_height
-	# Bottom strip of the cell: cell spans +/- cell_size/2 around the actor origin.
-	position = Vector2(0.0, cell_size * 0.5 - bottom_margin - total_h) + extra_offset
+	position = Vector2(0.0, cell_size * 0.5 + bottom_margin) + extra_offset
+
+
+func _update_hover(mouse_in_actor: Vector2, over_ui: bool) -> void:
+	var size := Vector2.ONE * cell_size
+	var hovered := not over_ui and Rect2(-size * 0.5, size).has_point(mouse_in_actor)
+	z_index = 1 if hovered else -1
 
 
 func _process(delta: float) -> void:
@@ -79,6 +84,8 @@ func _process(delta: float) -> void:
 	if _unit.is_dead:
 		visible = false
 		return
+
+	_update_hover(get_parent().get_local_mouse_position(), get_viewport().gui_get_hovered_control() != null)
 
 	var hp: int = _unit.health
 	var armor: int = _unit.armor
