@@ -8,3 +8,8 @@ export_presets.cfg
 *.swo
 .DS_Store
 Thumbs.db
+
+# Исключение арта и плагинов проекта turn-based-test
+turn-based-test/ART/
+turn-based-test/addons/
+.godot/
