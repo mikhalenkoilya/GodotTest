@@ -16,6 +16,7 @@ var armor_label: Label
 var status_label: Label
 var _hp_fill := StyleBoxFlat.new()
 var _armor_fill := StyleBoxFlat.new()
+var _bonus_armor := Panel.new()
 var _sb: StyleBoxFlat # 🆕 Stored reference for dynamic border updates
 
 func _ready() -> void:
@@ -89,6 +90,16 @@ func _make_bar_row(is_hp: bool) -> Control:
 	fill.set_corner_radius_all(4)
 	bar.add_theme_stylebox_override("fill", fill)
 	container.add_child(bar)
+	if not is_hp:
+		_armor_fill.bg_color = UnitBars.ARMOR_COLOR
+		var bonus_fill := StyleBoxFlat.new()
+		bonus_fill.bg_color = UnitBars.ARMOR_BUFF_COLOR
+		bonus_fill.set_corner_radius_all(4)
+		_bonus_armor.add_theme_stylebox_override("panel", bonus_fill)
+		_bonus_armor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.add_child(_bonus_armor)
+		_bonus_armor.anchor_bottom = 1.0
+		_bonus_armor.hide()
 
 	var val := Label.new()
 	val.text = "0/0"
@@ -136,7 +147,10 @@ func refresh() -> void:
 	armor_bar.max_value = armor_max
 	armor_bar.value = _unit.armor
 	armor_label.text = "%d/%d" % [_unit.armor, armor_max]
-	_armor_fill.bg_color = Color(1.0, 0.80, 0.35) if _unit.armor > _unit.max_armor else Color(0.55, 0.66, 0.85)
+	var base := UnitBars.base_armor_points(_unit)
+	_bonus_armor.visible = base < _unit.armor
+	_bonus_armor.anchor_right = float(_unit.armor) / armor_max
+	_bonus_armor.anchor_left = float(base) / armor_max
 
 	var lines := PackedStringArray()
 	for status in _unit.statuses:

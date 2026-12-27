@@ -57,6 +57,35 @@ func test_armor_buff_overflow_rescales_bar():
 	a.current_armor = 35 # e.g. Ironclad +15 over base 20
 	assert_eq(bars.get_armor_bar_max(), 35, "bar scales to effective armor, never >100%")
 
+func test_ironclad_stays_yellow_below_max_until_expiry():
+	var a := _make_actor(false)
+	var unit := a.display_state
+	unit.armor_base = 4
+	var buff := IroncladAdvanceEffect.StatModifier.new()
+	buff.source_name = IroncladAdvanceEffect.BUFF_NAME
+	buff.value = 15
+	unit.modifiers.append(buff)
+	unit.rebuild_armor()
+	var card := UnitCard.new()
+	add_child_autofree(card)
+	card.bind(unit)
+	assert_eq(UnitBars.base_armor_points(unit), 4)
+	assert_true(card._bonus_armor.visible)
+	assert_almost_eq(card._bonus_armor.anchor_left, 0.2, 0.001)
+	assert_almost_eq(card._bonus_armor.anchor_right, 0.95, 0.001)
+	unit.armor = 9 # Playback spends ten yellow points, leaving five.
+	card.refresh()
+	assert_eq(UnitBars.base_armor_points(unit), 4)
+	assert_almost_eq(card._bonus_armor.anchor_left, 0.2, 0.001)
+	assert_almost_eq(card._bonus_armor.anchor_right, 0.45, 0.001)
+	unit.armor = 4
+	card.refresh()
+	assert_false(card._bonus_armor.visible)
+	unit.modifiers.clear()
+	unit.rebuild_armor()
+	card.refresh()
+	assert_false(card._bonus_armor.visible)
+
 func test_no_sprite_fallback_does_not_crash():
 	var a := _make_actor(false)
 	assert_true(a.has_node("UnitBars"))

@@ -6,7 +6,7 @@ extends Node2D
 ## filled and never looks like the unit took damage. Armor sits ABOVE HP.
 ##
 ## Self-updating: reads the detached display state each frame, redraws only on change,
-## with a short smooth fill. Buffs (Ironclad +15) add gold overflow segments.
+## with a short smooth fill. Ironclad armor stays yellow even below the class max.
 ##
 ## Created automatically by Actor._ready() when Actor.show_bars is true.
 
@@ -24,7 +24,7 @@ extends Node2D
 const BG_COLOR := Color(0.05, 0.05, 0.08, 0.85)
 const FRAME_COLOR := Color(0.0, 0.0, 0.0, 0.45)
 const ARMOR_COLOR := Color(0.55, 0.66, 0.85)
-const ARMOR_BUFF_COLOR := Color(1.0, 0.80, 0.35)
+const ARMOR_BUFF_COLOR := Color(1.0, 0.92, 0.12)
 const HP_FULL := Color(0.30, 0.80, 0.32)
 const HP_MID := Color(0.92, 0.80, 0.22)
 const HP_LOW := Color(0.86, 0.22, 0.20)
@@ -33,10 +33,12 @@ var _unit: UnitState = null
 var _width: float = 30.0
 var _disp_hp: float = 0.0
 var _disp_armor: float = 0.0
+var _disp_base_armor: float = 0.0
 var _last_hp: int = -1
 var _last_armor: int = -1
 var _last_max_hp: int = -1
 var _last_armor_max: int = -1
+var _last_base_armor: int = -1
 
 
 func _ready() -> void:
@@ -47,6 +49,7 @@ func _ready() -> void:
 	if _unit != null:
 		_disp_hp = float(_unit.health)
 		_disp_armor = float(_unit.armor)
+		_disp_base_armor = float(base_armor_points(_unit))
 	queue_redraw()
 
 
@@ -91,8 +94,10 @@ func _process(delta: float) -> void:
 	var armor: int = _unit.armor
 	var max_hp: int = _unit.max_health
 	var armor_max: int = get_armor_bar_max()
+	var base_armor := base_armor_points(_unit)
 	var changed: bool = (hp != _last_hp or armor != _last_armor
-		or max_hp != _last_max_hp or armor_max != _last_armor_max)
+		or max_hp != _last_max_hp or armor_max != _last_armor_max or base_armor != _last_base_armor)
+	_last_base_armor = base_armor
 	_last_hp = hp
 	_last_armor = armor
 	_last_max_hp = max_hp
@@ -102,15 +107,20 @@ func _process(delta: float) -> void:
 	if smooth_speed <= 0.0:
 		_disp_hp = float(hp)
 		_disp_armor = float(armor)
+		_disp_base_armor = float(base_armor)
 	else:
 		var t: float = clampf(delta * smooth_speed, 0.0, 1.0)
 		var nh: float = lerpf(_disp_hp, float(hp), t)
 		var na: float = lerpf(_disp_armor, float(armor), t)
+		var nb := lerpf(_disp_base_armor, float(base_armor), t)
 		if absf(nh - float(hp)) < 0.05:
 			nh = float(hp)
 		if absf(na - float(armor)) < 0.05:
 			na = float(armor)
-		animating = (nh != _disp_hp or na != _disp_armor)
+		if absf(nb - base_armor) < 0.05:
+			nb = float(base_armor)
+		animating = (nh != _disp_hp or na != _disp_armor or nb != _disp_base_armor)
+		_disp_base_armor = nb
 		_disp_hp = nh
 		_disp_armor = na
 
@@ -126,14 +136,23 @@ func get_armor_bar_max() -> int:
 	return maxi(_unit.max_armor, _unit.armor)
 
 
+## Hits spend Ironclad first. During playback only the total updates per hit,
+## so cap the blue portion at the pre-hit base until the next sync.
+static func base_armor_points(unit: UnitState) -> int:
+	for modifier in unit.modifiers:
+		if modifier.source_name == IroncladAdvanceEffect.BUFF_NAME:
+			return mini(unit.armor, unit.armor_base)
+	return mini(unit.armor, unit.max_armor)
+
+
 func _draw() -> void:
 	if _unit == null:
 		return
 	var x: float = -_width * 0.5
 
-	# --- Armor (TOP), segmented, gold buff overflow ---
+	# Animate the blue boundary separately so expiring armor fades out yellow.
 	var armor_max: float = float(get_armor_bar_max())
-	_draw_segmented(Rect2(x, 0.0, _width, armor_height), _disp_armor, armor_max, float(_unit.max_armor), true, 0.0)
+	_draw_segmented(Rect2(x, 0.0, _width, armor_height), _disp_armor, armor_max, _disp_base_armor, true, 0.0)
 
 	# --- HP (BOTTOM), segmented, colour by remaining fraction ---
 	var max_hp: float = maxf(float(_unit.max_health), 1.0)

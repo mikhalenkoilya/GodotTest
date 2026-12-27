@@ -55,7 +55,7 @@ func test_blocked_destination_requires_explicit_hold():
 	assert_eq(a.cell, Vector2i(2, 2))
 	assert_eq(a.armor, 35)
 
-func test_buff_expires_at_owner_turn_start_with_no_drift():
+func test_only_unspent_ironclad_expires():
 	b.cell = a.cell + Vector2i.RIGHT
 	b.class_data.attack_damage = 8
 	_unit(3, false, Vector2i.ZERO)
@@ -64,11 +64,28 @@ func test_buff_expires_at_owner_turn_start_with_no_drift():
 	assert_eq(a.armor, 35)
 	BattleRules.apply(state, BattleAction.attack(b.id, a.id))
 	assert_eq(a.armor, 27)
+	assert_eq(a.modifiers[0].value, 7)
+	assert_eq(a.armor_base, 20)
 	BattleRules.apply(state, BattleAction.end_turn(3))
 	assert_eq(state.current_unit_id, a.id)
 	assert_true(a.modifiers.is_empty())
-	assert_eq(a.armor, 12)
-	assert_eq(a.armor_base, 12)
+	assert_eq(a.armor, 20)
+	assert_eq(a.armor_base, 20)
+
+func test_spent_ironclad_costs_no_armor_at_expiry(damage = use_parameters([15, 19])):
+	b.cell = a.cell + Vector2i.RIGHT
+	b.class_data.attack_damage = damage
+	_unit(3, false, Vector2i.ZERO)
+	state.turn_queue.append(3)
+	_cast()
+	BattleRules.apply(state, BattleAction.attack(b.id, a.id))
+	assert_eq(a.modifiers[0].value, 0)
+	assert_eq(a.armor_base, 35 - damage)
+	assert_eq(a.armor, 35 - damage)
+	BattleRules.apply(state, BattleAction.end_turn(3))
+	assert_eq(state.current_unit_id, a.id)
+	assert_true(a.modifiers.is_empty())
+	assert_eq(a.armor, 35 - damage)
 
 func test_buff_does_not_stack_refresh_only():
 	var old := IroncladAdvanceEffect.StatModifier.new()

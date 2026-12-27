@@ -135,9 +135,15 @@ func _hit(source: UnitState, target: UnitState, raw: int, bypass := 0.0, status:
 	var amount := int(raw * (1.0 - target.damage_reduction))
 	var hit := DamageCalculator.calculate(amount, target.armor, bypass)
 	target.armor -= hit.absorbed
-	var temporary := mini(target.temp_armor, hit.absorbed)
+	var remaining := hit.absorbed
+	for modifier in target.modifiers:
+		if modifier.source_name == IroncladAdvanceEffect.BUFF_NAME:
+			var spent := mini(modifier.value, remaining)
+			modifier.value -= spent
+			remaining -= spent
+	var temporary := mini(target.temp_armor, remaining)
 	target.temp_armor -= temporary
-	target.armor_base = maxi(0, target.armor_base - (hit.absorbed - temporary))
+	target.armor_base = maxi(0, target.armor_base - (remaining - temporary))
 	target.health = maxi(0, target.health - hit.hp_damage)
 	var event := BattleEvent.new(Type.DAMAGE, source.id, target.id)
 	event.absorbed = hit.absorbed
