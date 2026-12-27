@@ -58,6 +58,21 @@ func test_gladiator_clips_and_skill_animations():
 			assert_gt(frames.get_animation_speed(clip), 0.0, label)
 			assert_gt(frames.get_frame_count(clip), 0, label)
 
+func test_each_skill_plays_its_own_one_shot():
+	for file in DirAccess.get_files_at("res://data/skills"):
+		if not file.ends_with(".tres"):
+			continue
+		var skill: SkillData = load("res://data/skills/" + file)
+		var event := BattleEvent.new(BattleEvent.Type.SKILL, attacker.battle_id)
+		event.animation = skill.animation
+		await BattlePlayback.play(tm.tile_map, null, tm._actor_lookup(), [event])
+		var player := attacker.get_child(-1) as AudioStreamPlayer
+		assert_not_null(player, file)
+		if player:
+			assert_true(player.playing, file)
+			assert_eq(player.stream.resource_path, "res://audio/combat/%s.wav" % skill.animation)
+			player.free()
+
 func test_fallen_gladiator_stays_below_a_fighter_entering_the_cell():
 	var fighter: Actor = preload("res://scenes/actor_player.tscn").instantiate()
 	fighter.class_data = preload("res://data/classes/Murmillo.tres")

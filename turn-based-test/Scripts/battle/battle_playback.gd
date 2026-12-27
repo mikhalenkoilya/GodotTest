@@ -4,6 +4,7 @@ extends RefCounted
 ## Events animate detached display values. This layer never resolves a hit,
 ## moves a rules unit, advances the turn, or removes a combatant.
 const Type = BattleEvent.Type
+const CombatAudio = preload("res://Scripts/battle/combat_audio.gd")
 
 static func play(map: TileMapLayer, ui: Node, actors: Dictionary[int, Actor],
 		events: Array[BattleEvent], path: Array[Vector2i] = []) -> void:
@@ -13,6 +14,7 @@ static func play(map: TileMapLayer, ui: Node, actors: Dictionary[int, Actor],
 		var target: Actor = actors.get(event.target_id)
 		match event.type:
 			Type.ATTACK, Type.SKILL, Type.OVERWATCH:
+				CombatAudio.play_action(actor, event)
 				if target and ui:
 					ui.present_attack(actor.display_state, target.display_state)
 					presented = true
@@ -31,6 +33,7 @@ static func play(map: TileMapLayer, ui: Node, actors: Dictionary[int, Actor],
 				await actor.present_move(points)
 				actor.display_state.cell = event.cell
 			Type.DAMAGE:
+				CombatAudio.play_hit(target, event)
 				target.display_state.health = event.health_after
 				target.display_state.armor = event.armor_after
 				if ui:
