@@ -33,6 +33,9 @@ static func play(map: TileMapLayer, ui: Node, actors: Dictionary[int, Actor],
 				actor.display_state.is_dead = true
 				await actor.present_death()
 			Type.STATUS:
+				target.display_state.statuses = event.statuses_after.duplicate()
+				if ui:
+					ui.refresh_cards()
 				StatusPopup.spawn(map.get_tree(), target.global_position, event.name)
 			Type.BUFF:
 				StatusPopup.spawn(map.get_tree(), actor.global_position, event.name)

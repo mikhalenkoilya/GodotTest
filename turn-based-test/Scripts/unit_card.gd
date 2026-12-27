@@ -13,6 +13,7 @@ var hp_bar: ProgressBar
 var hp_label: Label
 var armor_bar: ProgressBar
 var armor_label: Label
+var status_label: Label
 var _hp_fill := StyleBoxFlat.new()
 var _armor_fill := StyleBoxFlat.new()
 var _sb: StyleBoxFlat # 🆕 Stored reference for dynamic border updates
@@ -58,6 +59,15 @@ func _ready() -> void:
 	# Armor on top, HP on bottom
 	info.add_child(_make_bar_row(false))  # Armor
 	info.add_child(_make_bar_row(true))   # HP
+
+	status_label = Label.new()
+	status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	status_label.add_theme_font_size_override("font_size", 13)
+	status_label.add_theme_color_override("font_color", Color("#FFD18A"))
+	status_label.add_theme_constant_override("line_spacing", 1)
+	status_label.clip_text = true
+	status_label.hide()
+	info.add_child(status_label)
 
 func _make_bar_row(is_hp: bool) -> Control:
 	var container := Control.new()
@@ -127,3 +137,10 @@ func refresh() -> void:
 	armor_bar.value = _unit.armor
 	armor_label.text = "%d/%d" % [_unit.armor, armor_max]
 	_armor_fill.bg_color = Color(1.0, 0.80, 0.35) if _unit.armor > _unit.max_armor else Color(0.55, 0.66, 0.85)
+
+	var lines := PackedStringArray()
+	for status in _unit.statuses:
+		var turns := "turn" if status.duration == 1 else "turns"
+		lines.append("%s · %d %s" % [status.status_name, status.duration, turns])
+	status_label.text = "\n".join(lines)
+	status_label.visible = not lines.is_empty()

@@ -167,7 +167,10 @@ func _status(source: UnitState, target: UnitState, status: StatusEffect) -> void
 	target.refresh_flags()
 	if status.type == StatusEffect.Type.TAUNTED:
 		target.taunt_source_id = source.id
-	events.append(BattleEvent.new(Type.STATUS, source.id, target.id, target.cell, status.status_name))
+	var event := BattleEvent.new(Type.STATUS, source.id, target.id, target.cell, status.status_name)
+	for active in target.statuses:
+		event.statuses_after.append(active.duplicate())
+	events.append(event)
 
 func _move(unit: UnitState, dest: Vector2i) -> void:
 	if not state.contains(dest):

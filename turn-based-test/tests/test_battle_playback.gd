@@ -36,6 +36,23 @@ func _spawn(friendly: bool, cell: Vector2i) -> Actor:
 	tm.register_actor(actor)
 	return actor
 
+func test_card_lists_active_statuses_during_playback_and_clears_on_refresh():
+	var card: UnitCard = hud.target_card
+	card.bind(defender.display_state)
+	assert_false(card.status_label.visible)
+	var event := BattleEvent.new(BattleEvent.Type.STATUS, attacker.battle_id, defender.battle_id, Vector2i.RIGHT, "Slow")
+	event.statuses_after.append(preload("res://data/effects/root_status.tres").duplicate())
+	event.statuses_after.append(preload("res://data/effects/slow_status.tres").duplicate())
+	event.statuses_after[1].duration = 2
+	await BattlePlayback.play(tm.tile_map, hud, tm._actor_lookup(), [event])
+	assert_true(card.status_label.visible)
+	assert_eq(card.status_label.text, "Root · 1 turn\nSlow · 2 turns")
+	assert_false(hud.player_card.status_label.visible)
+	defender.display_state.statuses.clear()
+	hud.refresh_cards()
+	assert_false(card.status_label.visible)
+	assert_eq(card.status_label.text, "")
+
 func test_corner_highlights_and_outside_clicks_stay_in_bounds():
 	assert_eq(tm.battle_state.arena_bounds, Rect2i(0, 0, 8, 8))
 	assert_false(tm.reachable_cells.has(Vector2i.LEFT))

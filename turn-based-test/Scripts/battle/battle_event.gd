@@ -3,6 +3,7 @@ extends RefCounted
 # Values immediately after this hit, even for multi-hit attacks.
 var health_after: int
 var armor_after: int
+var statuses_after: Array[StatusEffect]
 enum Type {
 	ATTACK, SKILL, MOVEMENT_STARTED, MOVED, MOVEMENT_CANCELLED, OVERWATCH,
 	DAMAGE, STATUS, BUFF, DEATH, TURN_ENDED, TURN_STARTED, GAME_OVER
