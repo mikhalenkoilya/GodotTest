@@ -4,8 +4,14 @@ var original_player: Array[String]
 var original_enemy: Array[String]
 var original_quick: bool
 var original_map: String
+var original_background: String
+var original_layout: String
 
 func before_each():
+	original_background = SquadManager.arena_background
+	original_layout = SquadManager.obstacle_map
+	SquadManager.arena_background = "Marketplace"
+	SquadManager.obstacle_map = "Open"
 	original_map = SquadManager.quick_map
 	SquadManager.quick_map = ""
 	original_quick = SquadManager.quick_battle
@@ -15,6 +21,8 @@ func before_each():
 	SquadManager.squad_classes = original_player.duplicate()
 
 func after_each():
+	SquadManager.arena_background = original_background
+	SquadManager.obstacle_map = original_layout
 	SquadManager.quick_map = original_map
 	SquadManager.quick_battle = original_quick
 	SquadManager.squad_classes = original_player
@@ -52,6 +60,37 @@ func test_battle_spawns_both_edited_teams():
 	assert_eq(allies, SquadManager.squad_classes)
 	assert_eq(foes, selected)
 	assert_true(world.get_node("Tiles").get_used_cells().is_empty())
+
+func test_set_battle_combines_each_background_and_layout():
+	var setup = preload("res://scenes/pre_combat_screen.tscn").instantiate()
+	add_child_autofree(setup)
+	var background: OptionButton = setup.get_node("%Background")
+	var layout: OptionButton = setup.get_node("%ObstacleMap")
+	assert_eq(background.item_count, 3)
+	assert_eq(background.text, "Marketplace")
+	assert_eq(layout.item_count, 4)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	assert_true(setup.get_global_rect().encloses(setup.get_node("%StartBattleButton").get_global_rect()))
+	for i in background.item_count:
+		background.select(i)
+		background.item_selected.emit(i)
+		var art: Dictionary = setup.Arena.BACKGROUNDS[background.get_item_text(i)]
+		for j in layout.item_count:
+			layout.select(j)
+			layout.item_selected.emit(j)
+			var world = preload("res://scenes/world.tscn").instantiate()
+			add_child(world)
+			assert_eq(world.floor_image.texture, art.floor)
+			var expected: Array = setup.Arena.obstacle_cells(layout.get_item_text(j))
+			assert_eq(world.obstacle_sprites.get_child_count(), expected.size())
+			for prop in world.obstacle_sprites.get_children():
+				assert_eq(prop.texture, art.obstacle)
+			var board: BattleState = world.turn_manager.battle_state
+			for cell in expected:
+				assert_eq(board.tile_cost(cell), BattleState.BLOCKED)
+			world.free()
+	assert_eq(SquadManager.quick_map, "")
 
 func test_quick_restart_keeps_layout_until_new_battle():
 	SquadManager.quick_battle = true

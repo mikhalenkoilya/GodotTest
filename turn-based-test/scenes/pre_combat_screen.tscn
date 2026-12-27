@@ -71,6 +71,41 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 10
 
+[node name="Arena" type="HBoxContainer" parent="Layout"]
+layout_mode = 2
+theme_override_constants/separation = 24
+alignment = 1
+
+[node name="Settings" type="GridContainer" parent="Layout/Arena"]
+layout_mode = 2
+size_flags_vertical = 4
+theme_override_constants/h_separation = 16
+theme_override_constants/v_separation = 12
+columns = 2
+
+[node name="BackgroundLabel" type="Label" parent="Layout/Arena/Settings"]
+layout_mode = 2
+text = "Arena background"
+
+[node name="Background" type="OptionButton" parent="Layout/Arena/Settings"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 38)
+layout_mode = 2
+
+[node name="MapLabel" type="Label" parent="Layout/Arena/Settings"]
+layout_mode = 2
+text = "Obstacle map"
+
+[node name="ObstacleMap" type="OptionButton" parent="Layout/Arena/Settings"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 38)
+layout_mode = 2
+
+[node name="Preview" type="Control" parent="Layout/Arena"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(112, 112)
+layout_mode = 2
+
 [node name="StartBattleButton" type="Button" parent="Layout"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(220, 48)

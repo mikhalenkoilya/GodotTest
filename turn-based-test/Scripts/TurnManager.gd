@@ -199,7 +199,7 @@ func _submit(action: BattleAction) -> bool:
 		state = capture_battle_state()
 		state.current_unit_id = action.actor_id
 	var path: Array[Vector2i] = []
-	if playback_enabled and SquadManager.quick_battle and action.type == BattleAction.Type.MOVE and state.units.has(action.actor_id):
+	if playback_enabled and action.type == BattleAction.Type.MOVE and state.units.has(action.actor_id):
 		path = BattleGrid.move_path(state, state.units[action.actor_id], action.destination)
 	var events := BattleRules.apply(state, action, battle_state != null)
 	if events.is_empty():

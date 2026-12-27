@@ -4,6 +4,8 @@ var ai_player := false
 var quick_battle := false
 # Restart reloads the scene but keeps the current squads and layout.
 var quick_map := ""
+var arena_background := "Marketplace"
+var obstacle_map := "Open"
 var enemy_squad_classes: Array[String] = []
 
 # Example data structure for your squad
