@@ -214,8 +214,11 @@ func _create_quick_map_layers() -> void:
 	backdrop.add_child(floor_image)
 	floor_image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	# Sort individual props alongside the actors parented to World.
+	y_sort_enabled = true
 	obstacle_sprites = Node2D.new()
-	$Tiles.add_child(obstacle_sprites)
+	add_child(obstacle_sprites)
+	obstacle_sprites.transform = $Tiles.transform
 	obstacle_sprites.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	obstacle_sprites.y_sort_enabled = true
 
@@ -245,8 +248,10 @@ func _show_quick_map(map_name: String) -> void:
 		var prop := Sprite2D.new()
 		prop.texture = art.obstacle
 		prop.scale = Vector2.ONE * factor
-		# Anchor the base to the tile so taller props extend upward.
-		prop.position = tiles.map_to_local(cell) + Vector2.UP * tiles.tile_set.tile_size.y * (factor - 1.0) * 0.5
+		prop.z_index = 1 # Same as standing fighters.
+		prop.position = tiles.map_to_local(cell)
+		# Raise the artwork without shifting the tile's sorting point.
+		prop.offset.y = -tiles.tile_set.tile_size.y * (factor - 1.0) * 0.5 / factor
 		obstacle_sprites.add_child(prop)
 
 func start_battle() -> void:
