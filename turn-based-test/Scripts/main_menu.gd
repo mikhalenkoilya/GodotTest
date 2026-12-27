@@ -2,7 +2,6 @@ extends Control
 
 @onready var main_menu_container: VBoxContainer = $MainMenuContainer
 @onready var options_container: VBoxContainer = $OptionsContainer
-@onready var quick_battle_button: Button = $MainMenuContainer/QuickBattleButton
 
 func _ready() -> void:
 	var ai_player: CheckButton = $OptionsContainer/AIPlayer
@@ -14,12 +13,8 @@ func _ready() -> void:
 	if options_container:
 		options_container.hide()
 
-	# 🆕 Programmatic connection — no reliance on .tscn signal wiring
-	if quick_battle_button:
-		if not quick_battle_button.pressed.is_connected(_on_quick_battle_button_pressed):
-			quick_battle_button.pressed.connect(_on_quick_battle_button_pressed)
-	else:
-		push_error("❌ QuickBattleButton not found at $MainMenuContainer/QuickBattleButton")
+func _on_set_battle_button_pressed() -> void:
+	get_tree().change_scene_to_file("res://scenes/pre_combat_screen.tscn")
 
 func _on_quick_battle_button_pressed() -> void:
 	print("⚔️ Quick Battle pressed!")
