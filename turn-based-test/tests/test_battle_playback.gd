@@ -58,6 +58,38 @@ func test_gladiator_clips_and_skill_animations():
 			assert_gt(frames.get_animation_speed(clip), 0.0, label)
 			assert_gt(frames.get_frame_count(clip), 0, label)
 
+func test_fallen_gladiator_stays_below_a_fighter_entering_the_cell():
+	var fighter: Actor = preload("res://scenes/actor_player.tscn").instantiate()
+	fighter.class_data = preload("res://data/classes/Murmillo.tres")
+	fighter.position = tm.tile_map.map_to_local(Vector2i.DOWN)
+	tm.tile_map.add_child(fighter)
+	tm.register_actor(fighter)
+	var state := tm.capture_battle_state()
+	var actors := tm._actor_lookup()
+	var fallen := fighter.display_state.clone()
+	state.units[fighter.battle_id] = fallen
+	fallen.cell = Vector2i.DOWN
+	fallen.is_dead = true
+	fallen.health = 0
+	assert_true(BattleGrid.open(state, fallen.cell))
+	await BattlePlayback.play(tm.tile_map, null, actors, [BattleEvent.new(BattleEvent.Type.DEATH, fighter.battle_id)])
+	assert_true(fighter.visible)
+	tm._sync_views(actors, state)
+	assert_false(fighter.is_queued_for_deletion())
+	assert_false(tm._actor_lookup().has(fighter.battle_id))
+	assert_false(fighter.get_node("UnitBars").visible)
+	assert_eq(fighter.collision_layer, 0)
+	assert_eq(fighter.collision_mask, 0)
+	state.units[attacker.battle_id].cell = fallen.cell
+	BattlePlayback.sync(tm.tile_map, tm._actor_lookup(), state)
+	await get_tree().process_frame
+	assert_eq(attacker.global_position, fighter.global_position)
+	assert_lt(fighter.z_index, attacker.z_index)
+	assert_true(fighter.visible)
+	assert_eq(fighter.sprite.animation, &"death")
+	assert_eq(fighter.sprite.frame, fighter.sprite.sprite_frames.get_frame_count(&"death") - 1)
+	assert_false(fighter.sprite.is_playing())
+
 func test_team_colors_are_local_to_each_gladiator():
 	var fighters: Array[Actor] = []
 	for friendly in [true, false]:

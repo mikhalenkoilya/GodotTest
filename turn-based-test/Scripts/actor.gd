@@ -101,6 +101,7 @@ var current_basic_attack_pattern: AttackPattern:
 var taunt_source: Actor = null
 
 func _ready() -> void:
+	z_index = 1 # Above fallen fighters, below the turn manager's overlays.
 	display_state.is_friendly = is_friendly
 	if not class_data:
 		push_warning("⚠️ Actor '%s' is missing Class Data!" % name)
@@ -161,7 +162,25 @@ func perform_attack(target: Node2D = null, clip: StringName = &"attack") -> void
 
 func present_death() -> void:
 	await _play_once("death")
-	visible = false
+	rest_on_ground()
+
+func rest_on_ground() -> void:
+	z_index = 0
+	collision_layer = 0
+	collision_mask = 0
+	var bars := get_node_or_null("UnitBars")
+	if bars:
+		bars.hide()
+	if not sprite or not sprite.sprite_frames or not sprite.sprite_frames.has_animation(&"death"):
+		hide()
+		return
+	var last_frame := sprite.sprite_frames.get_frame_count(&"death") - 1
+	if last_frame < 0:
+		hide()
+		return
+	sprite.pause()
+	sprite.animation = &"death"
+	sprite.frame = last_frame
 
 func present_hit(absorbed: int, hp_damage: int, bypass: int) -> void:
 	if absorbed > 0:

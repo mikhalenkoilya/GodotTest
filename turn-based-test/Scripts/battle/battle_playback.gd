@@ -54,4 +54,5 @@ static func sync(map: TileMapLayer, actors: Dictionary[int, Actor], state: Battl
 		unit.copy_into(actor.display_state)
 		actor.global_position = map.to_global(map.map_to_local(unit.cell))
 		actor.taunt_source = actors.get(unit.taunt_source_id)
-		actor.visible = not unit.is_dead
+		if unit.is_dead:
+			actor.rest_on_ground()

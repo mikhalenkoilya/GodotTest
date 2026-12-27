@@ -105,8 +105,6 @@ func _on_actor_died(actor: Actor) -> void:
 	enemy_actors.erase(actor)
 	turn_queue.erase(actor)
 
-	actor.queue_free()
-
 func _join_planner() -> void:
 	if _planner and _planner.is_started():
 		_planner.wait_to_finish()
