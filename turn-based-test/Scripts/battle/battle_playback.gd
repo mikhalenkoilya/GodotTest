@@ -48,7 +48,9 @@ static func play(map: TileMapLayer, ui: Node, actors: Dictionary[int, Actor],
 				StatusPopup.spawn(map.get_tree(), actor.global_position, event.name)
 	if presented:
 		await map.get_tree().create_timer(0.45, false).timeout
-		await ui.dismiss_attack_presentation()
+		# The scene tree timer can outlive the battle when returning to the menu.
+		if is_instance_valid(ui) and ui.is_inside_tree():
+			await ui.dismiss_attack_presentation()
 
 ## Also used on spawn and when playback is skipped. Keep the same display
 ## objects so cards and floating bars remain bound across successive actions.

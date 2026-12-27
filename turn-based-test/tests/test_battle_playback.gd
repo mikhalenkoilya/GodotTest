@@ -249,6 +249,13 @@ func _check_victory(animated: bool) -> void:
 	assert_false(hud.target_card.visible)
 	assert_false(hud.player_card.visible)
 
+func test_leaving_battle_during_attack_delay():
+	var cast := BattleEvent.new(BattleEvent.Type.SKILL, attacker.battle_id, defender.battle_id)
+	# A skill without an animation reaches the presentation delay this frame.
+	tm.tile_map.get_parent().queue_free()
+	await BattlePlayback.play(tm.tile_map, hud, tm._actor_lookup(), [cast])
+	assert_false(is_instance_valid(hud))
+
 func test_hover_fade_cannot_hide_a_new_attack():
 	hud.update_target_stats(defender.display_state)
 	hud.clear_target_stats()
