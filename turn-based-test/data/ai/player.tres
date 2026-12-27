@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="AIConfig" format=3]
+[gd_resource type="Resource" script_class="AIConfig" format=3 uid="uid://dj5maf7b0qegs"]
 
-[ext_resource type="Script" path="res://Scripts/ai_config.gd" id="1_config"]
+[ext_resource type="Script" uid="uid://o5w7dk6qem01" path="res://Scripts/ai_config.gd" id="1_config"]
 
 [resource]
 script = ExtResource("1_config")
+future_discount = 0.9

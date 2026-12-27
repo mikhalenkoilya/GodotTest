@@ -5,12 +5,8 @@ const AIConfigResource = preload("res://Scripts/ai_config.gd")
 
 ## Bounded turn search. Only the adapter at the end knows about scene nodes.
 const Kind = BattleAction.Type
-const W_HP := 1.0
-const W_ARMOR := 0.55
-const KILL_BONUS := 120.0
-const MOVE_COST := 0.05
-const WIN := 10000.0
-const DISCOUNT := 0.4
+
+var _weights := AIConfigResource.new()
 
 var _depth: int
 var _width: int
@@ -24,14 +20,13 @@ func _init(depth := 2, width := 5) -> void:
 	_width = clampi(width, 2, 8)
 	_root_width = _width
 
-## Read team settings on the main thread. Search only uses scalar copies.
+## Snapshot the acting team's settings before starting the search worker.
 func configure(config: AIConfigResource) -> void:
-	if not config:
-		config = AIConfigResource.new()
-	_depth = clampi(config.search_depth, 1, 15)
-	_root_width = clampi(config.root_candidates, 3, 32)
-	_width = clampi(config.branch_candidates, 3, 32)
-	_budget_ms = maxi(1, config.time_limit_ms) if config.adaptive_search else 0
+	_weights = config.duplicate() as AIConfigResource if config else AIConfigResource.new()
+	_depth = clampi(_weights.search_depth, 1, 15) if _weights.future_discount > 0 else 1
+	_root_width = clampi(_weights.root_candidates, 3, 32)
+	_width = clampi(_weights.branch_candidates, 3, 32)
+	_budget_ms = maxi(1, _weights.time_limit_ms) if _weights.adaptive_search else 0
 
 func _out_of_time() -> bool:
 	return _deadline_usec != 0 and Time.get_ticks_usec() >= _deadline_usec
@@ -82,11 +77,11 @@ func _search(state: BattleState, depth: int, root := false, alpha := -INF, beta 
 		if next.result == BattleState.Result.ONGOING:
 			var allied := next.units[next.current_unit_id].is_friendly == team
 			# Transform the pruning window into the next team's score space.
-			var low := (alpha - choice.score) / DISCOUNT
-			var high := (beta - choice.score) / DISCOUNT
+			var low := (alpha - choice.score) / _weights.future_discount
+			var high := (beta - choice.score) / _weights.future_discount
 			var reply := _search(next, depth - 1, false, low if allied else -high, high if allied else -low)
 			if not reply.actions.is_empty():
-				choice.score += DISCOUNT * (reply.score if allied else -reply.score)
+				choice.score += _weights.future_discount * (reply.score if allied else -reply.score)
 		if choice.score > best.score:
 			best = choice
 		alpha = maxf(alpha, best.score)
@@ -135,7 +130,7 @@ func _rank_turns(state: BattleState, limit: int) -> Array[Plan]:
 					var fatal := Plan.new()
 					fatal.actions.append(move)
 					fatal.outcome = position
-					fatal.score = -WIN if position.result != BattleState.Result.ONGOING else -KILL_BONUS
+					fatal.score = -_weights.victory_bonus if position.result != BattleState.Result.ONGOING else -_weights.kill_bonus
 					choices.append(fatal)
 				continue
 		var rules := BattleRules.new(position)
@@ -150,10 +145,10 @@ func _rank_turns(state: BattleState, limit: int) -> Array[Plan]:
 			var events := BattleRules.apply(result, action)
 			if events.is_empty() or result.units[actor.id].is_dead:
 				continue
-			var score: float = _evaluate(state, result, action) - MOVE_COST * positions[cell]
+			var score: float = _evaluate(state, result, action) - _weights.movement_penalty * positions[cell]
 			if result.result != BattleState.Result.ONGOING:
 				var won := (result.result == BattleState.Result.FRIENDLY_WIN) == actor.is_friendly
-				score += WIN if won else -WIN
+				score += _weights.victory_bonus if won else -_weights.victory_bonus
 			var passing := not move and action.type == Kind.END_TURN
 			if not passing and choices.size() >= limit and score <= choices.back().score:
 				continue
@@ -215,12 +210,12 @@ func _evaluate(before: BattleState, after: BattleState, action: BattleAction) ->
 		if old.is_dead:
 			continue
 		var unit := after.units[old.id]
-		var loss := (old.health - unit.health) * W_HP + (old.armor - unit.armor) * W_ARMOR
+		var loss := (old.health - unit.health) * _weights.hp_weight + (old.armor - unit.armor) * _weights.armor_weight
 		if unit.is_dead:
-			loss += KILL_BONUS + old.attack_damage()
+			loss += _weights.kill_bonus + old.attack_damage() * _weights.kill_attack_weight
 		else:
 			loss += _status_cost(unit) - _status_cost(old)
-			loss -= 0.8 * (unit.temp_attack_bonus * unit.attack_bonus_turns_remaining
+			loss -= _weights.attack_buff_weight * (unit.temp_attack_bonus * unit.attack_bonus_turns_remaining
 				- old.temp_attack_bonus * old.attack_bonus_turns_remaining)
 		if old.is_friendly == actor.is_friendly:
 			score -= loss
@@ -236,21 +231,21 @@ func _evaluate(before: BattleState, after: BattleState, action: BattleAction) ->
 		if old.cell != unit.cell:
 			var prior := BattleGrid.distance(actor.cell - old.cell)
 			if distance < prior:
-				score += 5.0
+				score += _weights.pull_bonus
 				if not BattleGrid.covers(unit, actor.cell):
-					score += 8.0
+					score += _weights.pull_denial_bonus
 			elif distance > prior:
-				score += 1.0
+				score += _weights.push_bonus
 	if after.result != BattleState.Result.ONGOING:
 		return score
-	var armor_factor := 1.0 - 0.6 * clampf(actor.armor / 30.0, 0.0, 1.0)
-	score -= threats * 1.2 * armor_factor
+	var protection := clampf(actor.armor / maxf(1.0, _weights.armor_threshold), 0.0, 1.0)
+	score -= threats * _weights.threat_penalty * (1.0 - _weights.armor_threat_reduction * protection)
 	if action.target_id:
 		var target := after.units[action.target_id]
 		var distance := BattleGrid.distance(actor.cell - target.cell)
-		score += distance * (0.4 if _range(actor) >= 2 else -0.05)
+		score += distance * (_weights.ranged_distance_weight if _range(actor) >= 2 else _weights.melee_distance_weight)
 	else:
-		score -= nearest
+		score -= nearest * _weights.approach_penalty
 	# A stance has no immediate damage. Value future coverage only when an
 	# opponent could actually reach a watched destination.
 	for watcher in after.overwatch_watchers:
@@ -263,15 +258,15 @@ func _status_cost(unit: UnitState) -> float:
 	for status in unit.statuses:
 		match status.type:
 			StatusEffect.Type.ROOT:
-				cost += 4.0 + 2.5 * (unit.class_data.move_range if unit.class_data else 0)
+				cost += _weights.root_base + _weights.root_per_move * (unit.class_data.move_range if unit.class_data else 0)
 			StatusEffect.Type.DISARM:
-				cost += 2.0 + 1.1 * unit.attack_damage()
+				cost += _weights.disarm_base + _weights.disarm_per_attack * unit.attack_damage()
 			StatusEffect.Type.STUN:
-				cost += 18.0
+				cost += _weights.stun_value
 			StatusEffect.Type.SLOW:
-				cost += 3.0 * status.duration
+				cost += _weights.slow_per_turn * status.duration
 			StatusEffect.Type.TAUNTED:
-				cost += 5.0 + 0.25 * unit.attack_damage()
+				cost += _weights.taunt_base + _weights.taunt_per_attack * unit.attack_damage()
 	return cost
 
 func _range(unit: UnitState) -> int:
@@ -293,7 +288,7 @@ func _coverage(state: BattleState, actor: UnitState, skill: SkillData) -> float:
 				count += 1
 				break
 	# A possible future shot is a positioning bonus, not guaranteed damage.
-	return 4.0 + count if count else -1.0
+	return _weights.overwatch_base + count * _weights.overwatch_per_enemy if count else _weights.overwatch_unreachable
 
 # Standalone encounters have no initiative loop. Assign their active unit
 # only on the captured snapshot, never on a running battle.

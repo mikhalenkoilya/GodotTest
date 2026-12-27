@@ -31,6 +31,35 @@ func before_each():
 	board.current_unit_id = 1
 	board.turn_queue.append(2)
 
+func test_each_planner_snapshots_its_own_armor_weight():
+	actor.class_data.move_range = 0
+	target.cell = Vector2i.RIGHT
+	target.health = 20
+	var armored := _add(3, Vector2i.DOWN)
+	armored.armor = 10
+	armored.armor_base = 10
+	var config := EnemyAI.AIConfigResource.new()
+	config.search_depth = 1
+	config.adaptive_search = false
+	var default_ai := EnemyAI.new()
+	default_ai.configure(config)
+	config.armor_weight = 2.0
+	var custom := EnemyAI.new()
+	custom.configure(config)
+	config.armor_weight = 0.0
+	assert_eq(default_ai.plan_turn(board).actions.back().target_id, target.id)
+	assert_eq(custom.plan_turn(board).actions.back().target_id, armored.id)
+
+func test_zero_future_discount_scores_only_the_current_turn():
+	target.health = 20
+	var config := EnemyAI.AIConfigResource.new()
+	config.adaptive_search = false
+	config.future_discount = 0.0
+	var ai := EnemyAI.new()
+	ai.configure(config)
+	assert_eq(ai.plan_turn(board).score, EnemyAI.new(1).plan_turn(board).score)
+	assert_eq(ai.completed_depth, 1)
+
 func test_avoids_two_combined_lethal_shots_and_still_attacks():
 	_watch(_add(3, Vector2i(4, 0)))
 	_watch(_add(4, Vector2i(5, 0)))
