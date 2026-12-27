@@ -4,7 +4,26 @@ const ACTOR_SCENE = preload("res://scenes/actor_player.tscn")
 const PAUSE_MENU = preload("res://scenes/pause_menu.tscn")
 
 # Each entry lists the left half. Rotate it to match the opposing spawns.
-const OBSTACLE_SOURCE := 1 # Dark tile with move_cost 0.
+const OBSTACLE_SOURCE := 1 # Impassable tile with move_cost 0.
+const QUICK_ART := {
+	"Island": {
+		"floor": preload("res://data/quick_battle/art/marketplace.png"),
+		"obstacle": preload("res://data/quick_battle/art/orange_crate.png"),
+		"grid": Color(0.25, 0.13, 0.08, 0.46),
+	},
+	"Gate": {
+		"floor": preload("res://data/quick_battle/art/taverna_basement.png"),
+		"obstacle": preload("res://data/quick_battle/art/wine_barrel.png"),
+		"scale": 1.2,
+		"grid": Color(1, 0.9, 0.7, 0.32),
+	},
+	"Switchback": {
+		"floor": preload("res://data/quick_battle/art/favela_ludus.png"),
+		"obstacle": preload("res://data/quick_battle/art/training_post.png"),
+		"scale": 1.5,
+		"grid": Color(1, 0.9, 0.7, 0.4),
+	},
+}
 const QUICK_MAPS := {
 	# Split the fight around a solid central island.
 	"Island": [Vector2i(3, 3), Vector2i(3, 4), Vector2i(2, 1), Vector2i(2, 6)],
@@ -17,6 +36,7 @@ const QUICK_MAPS := {
 @onready var turn_manager: Node = $Tiles/TurnManager
 
 var arena_rect: Rect2
+var obstacle_sprites: Node2D
 
 func _ready() -> void:
 	var tiles: TileMapLayer = $Tiles
@@ -40,6 +60,8 @@ func _ready() -> void:
 	start_battle() 
 
 func _draw() -> void:
+	if SquadManager.quick_battle:
+		return
 	# Keep the entire frame outside the playable tiles.
 	var rim := arena_rect.grow(2.0)
 	draw_rect(rim, Color("#241f1a"), false, 4.0)
@@ -176,6 +198,25 @@ func _on_new_battle_pressed() -> void:
 func _on_exit_to_menu_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
+func _show_quick_map(layout: Array) -> void:
+	var map_name = QUICK_MAPS.find_key(layout)
+	var art: Dictionary = QUICK_ART.get(map_name, QUICK_ART["Island"])
+	var backdrop := CanvasLayer.new()
+	backdrop.layer = -1
+	add_child(backdrop)
+	var floor_image := TextureRect.new()
+	floor_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	floor_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	floor_image.texture = art.floor
+	backdrop.add_child(floor_image)
+	floor_image.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	obstacle_sprites = Node2D.new()
+	$Tiles.add_child(obstacle_sprites)
+	obstacle_sprites.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	obstacle_sprites.y_sort_enabled = true
+	$Tiles/BackGroundLayer.self_modulate = art.grid
+
 func _set_obstacles(layout: Array) -> void:
 	var tiles: TileMapLayer = $Tiles
 	for cell in tiles.get_used_cells_by_id(OBSTACLE_SOURCE):
@@ -184,11 +225,25 @@ func _set_obstacles(layout: Array) -> void:
 	for cell: Vector2i in layout:
 		tiles.set_cell(cell, OBSTACLE_SOURCE, Vector2i.ZERO)
 		tiles.set_cell(last - cell, OBSTACLE_SOURCE, Vector2i.ZERO)
+	# Hide the solid obstacle tiles and draw the props at their own scale.
+	tiles.self_modulate = Color.TRANSPARENT
+	for sprite in obstacle_sprites.get_children():
+		sprite.free()
+	var art: Dictionary = QUICK_ART.get(QUICK_MAPS.find_key(layout), QUICK_ART["Island"])
+	var factor: float = art.get("scale", 1.0)
+	for cell in tiles.get_used_cells_by_id(OBSTACLE_SOURCE):
+		var prop := Sprite2D.new()
+		prop.texture = art.obstacle
+		prop.scale = Vector2.ONE * factor
+		# Anchor the base to the tile so taller props extend upward.
+		prop.position = tiles.map_to_local(cell) + Vector2.UP * tiles.tile_set.tile_size.y * (factor - 1.0) * 0.5
+		obstacle_sprites.add_child(prop)
 
 func start_battle() -> void:
 	if SquadManager.quick_battle:
 		if SquadManager.quick_layout.is_empty():
 			SquadManager.quick_layout = QUICK_MAPS.values().pick_random()
+		_show_quick_map(SquadManager.quick_layout)
 		_set_obstacles(SquadManager.quick_layout)
 	$PauseMenu.set_process_input(true)
 	push_warning("🎮 Starting battle...")
