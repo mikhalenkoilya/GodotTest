@@ -3,11 +3,11 @@ extends GutTest
 var original_player: Array[String]
 var original_enemy: Array[String]
 var original_quick: bool
-var original_layout: Array
+var original_map: String
 
 func before_each():
-	original_layout = SquadManager.quick_layout
-	SquadManager.quick_layout = []
+	original_map = SquadManager.quick_map
+	SquadManager.quick_map = ""
 	original_quick = SquadManager.quick_battle
 	SquadManager.quick_battle = false
 	original_player = SquadManager.squad_classes
@@ -15,7 +15,7 @@ func before_each():
 	SquadManager.squad_classes = original_player.duplicate()
 
 func after_each():
-	SquadManager.quick_layout = original_layout
+	SquadManager.quick_map = original_map
 	SquadManager.quick_battle = original_quick
 	SquadManager.squad_classes = original_player
 	SquadManager.enemy_squad_classes = original_enemy
@@ -61,7 +61,7 @@ func test_quick_restart_keeps_layout_until_new_battle():
 	add_child(world)
 	var cells := world.get_node("Tiles").get_used_cells() as Array[Vector2i]
 	cells.sort()
-	assert_false(SquadManager.quick_layout.is_empty())
+	assert_true(world.QUICK_MAPS.has(SquadManager.quick_map))
 	world.free()
 	var restarted := scene.instantiate()
 	add_child_autofree(restarted)
@@ -69,7 +69,46 @@ func test_quick_restart_keeps_layout_until_new_battle():
 	restored.sort()
 	assert_eq(restored, cells)
 	SquadManager.randomize_teams()
-	assert_true(SquadManager.quick_layout.is_empty())
+	assert_true(SquadManager.quick_map.is_empty())
+
+func test_new_battle_replaces_previous_obstacles():
+	SquadManager.quick_battle = true
+	SquadManager.quick_map = "Island"
+	var world = preload("res://scenes/world.tscn").instantiate()
+	add_child_autofree(world)
+	var tiles: TileMapLayer = world.get_node("Tiles")
+	var props: Node2D = world.obstacle_sprites
+	var old_sprites := props.get_children()
+	assert_eq(old_sprites.size(), 8)
+
+	world.turn_manager.game_over.emit(true)
+	var overlay := world.get_node("GameOverOverlay") as CanvasLayer
+	var new_battle := overlay.find_children("*", "Button", true, false)[0] as Button
+	new_battle.pressed.emit()
+
+	assert_same(world.obstacle_sprites, props)
+	for sprite in old_sprites:
+		assert_false(is_instance_valid(sprite))
+	var layout: Array = world.QUICK_MAPS[SquadManager.quick_map]
+	assert_eq(props.get_child_count(), layout.size() * 2)
+	var board: BattleState = world.turn_manager.battle_state
+	for y in 8:
+		for x in 8:
+			var cell := Vector2i(x, y)
+			var blocked := layout.has(cell) or layout.has(Vector2i(7, 7) - cell)
+			assert_eq(tiles.get_cell_source_id(cell) == world.OBSTACLE_SOURCE, blocked)
+			assert_eq(board.tile_cost(cell) == BattleState.BLOCKED, blocked)
+
+func test_open_map_stays_open_on_restart():
+	SquadManager.quick_battle = true
+	SquadManager.quick_map = "Open"
+	for i in 2:
+		var world = load("res://scenes/world.tscn").instantiate()
+		add_child(world)
+		assert_eq(SquadManager.quick_map, "Open")
+		assert_true(world.get_node("Tiles").get_used_cells().is_empty())
+		assert_eq(world.obstacle_sprites.get_child_count(), 0)
+		world.free()
 
 func test_quick_maps_are_symmetric_connected_and_clear_of_spawns():
 	SquadManager.quick_battle = true
@@ -78,13 +117,15 @@ func test_quick_maps_are_symmetric_connected_and_clear_of_spawns():
 	var tiles: TileMapLayer = world.get_node("Tiles")
 	var manager = tiles.get_node("TurnManager")
 	var initial: BattleState = manager.battle_state
-	assert_false(tiles.get_used_cells().is_empty())
+	assert_eq(tiles.get_used_cells().size(), world.QUICK_MAPS[SquadManager.quick_map].size() * 2)
 	for cell in tiles.get_used_cells():
 		assert_eq(initial.tile_cost(cell), BattleState.BLOCKED)
 	manager.reset_battle()
-	assert_eq(world.QUICK_MAPS.size(), 3)
-	for layout in world.QUICK_MAPS.values():
-		world._set_obstacles(layout)
+	assert_eq(world.QUICK_MAPS.size(), 4)
+	for map_name in world.QUICK_MAPS:
+		var layout: Array = world.QUICK_MAPS[map_name]
+		world._show_quick_map(map_name)
+		assert_eq(world.obstacle_sprites.get_child_count(), layout.size() * 2)
 		var board: BattleState = manager.capture_battle_state()
 		assert_eq(tiles.get_used_cells().size(), layout.size() * 2)
 		for cell in tiles.get_used_cells():

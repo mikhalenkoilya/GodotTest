@@ -3,7 +3,7 @@ extends Node
 var ai_player := false
 var quick_battle := false
 # Restart reloads the scene but keeps the current squads and layout.
-var quick_layout: Array = []
+var quick_map := ""
 var enemy_squad_classes: Array[String] = []
 
 # Example data structure for your squad
@@ -57,7 +57,7 @@ func generate_random_enemy_squad(count: int = 3) -> Array[String]:
 	return generate_random_unique_squad(count)
 
 func randomize_teams() -> void:
-	quick_layout = []
+	quick_map = ""
 	squad_classes = generate_random_unique_squad(3)
 	enemy_squad_classes = generate_random_enemy_squad()
 
