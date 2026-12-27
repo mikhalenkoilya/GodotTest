@@ -22,7 +22,7 @@ SquadManager="*uid://dt1rwsh0d3f3d"
 [display]
 
 window/size/viewport_width=1280
-window/size/viewport_height=720
+window/size/viewport_height=876
 window/size/borderless=true
 window/stretch/mode="viewport"
 window/stretch/scale_mode="integer_scale"
