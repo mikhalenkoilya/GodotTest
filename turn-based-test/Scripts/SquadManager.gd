@@ -1,6 +1,7 @@
 extends Node
 
 var ai_player := false
+var enemy_squad_classes: Array[String] = []
 
 # Example data structure for your squad
 var squad_members: Array[Actor] = []
@@ -52,13 +53,17 @@ func generate_random_unique_squad(count: int) -> Array[String]:
 func generate_random_enemy_squad(count: int = 3) -> Array[String]:
 	return generate_random_unique_squad(count)
 
+func randomize_teams() -> void:
+	squad_classes = generate_random_unique_squad(3)
+	enemy_squad_classes = generate_random_enemy_squad()
+
 # Get the ClassData resource for a specific squad slot
-func get_class_data(slot_index: int) -> ClassData:
-	if slot_index >= squad_classes.size():
+func get_class_data(slot_index: int, squad: Array[String]) -> ClassData:
+	if slot_index >= squad.size():
 		push_error("Slot index out of bounds: " + str(slot_index))
 		return null
 		
-	var path = squad_classes[slot_index]
+	var path = squad[slot_index]
 	var loaded_resource = load(path)
 	if loaded_resource == null:
 		push_error("Failed to load class data at: " + path)
@@ -66,11 +71,11 @@ func get_class_data(slot_index: int) -> ClassData:
 	return loaded_resource as ClassData
 
 # Cycle to the next or previous class for a specific slot (if used in UI)
-func cycle_class(slot_index: int, direction: int) -> void:
-	if slot_index >= squad_classes.size():
+func cycle_class(slot_index: int, direction: int, squad: Array[String]) -> void:
+	if slot_index >= squad.size():
 		return
 		
-	var current_idx = available_classes.find(squad_classes[slot_index])
+	var current_idx = available_classes.find(squad[slot_index])
 	if current_idx == -1:
 		current_idx = 0
 	
@@ -80,4 +85,4 @@ func cycle_class(slot_index: int, direction: int) -> void:
 	elif current_idx < 0:
 		current_idx = available_classes.size() - 1
 		
-	squad_classes[slot_index] = available_classes[current_idx]
+	squad[slot_index] = available_classes[current_idx]

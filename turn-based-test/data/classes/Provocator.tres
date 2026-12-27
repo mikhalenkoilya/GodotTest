@@ -4,7 +4,7 @@
 [ext_resource type="Resource" uid="uid://bgrd7suqf07rr" path="res://data/AttackShapes/square_3x3.tres" id="1_fsbkj"]
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="2_fsbkj"]
 [ext_resource type="Resource" uid="uid://b53t42ga8046p" path="res://data/skills/taunt.tres" id="4_h5c7b"]
-[ext_resource type="Texture2D" uid="uid://ceppkq20wygdl" path="res://ART/Provoc.png" id="4_n0sen"]
+[ext_resource type="Texture2D" path="res://ART/Provoc.png" id="4_n0sen"]
 
 [resource]
 script = ExtResource("1_e8wf7")

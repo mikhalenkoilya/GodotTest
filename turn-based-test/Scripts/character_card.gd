@@ -1,6 +1,7 @@
 # res://scenes/character_card.gd
 extends VBoxContainer
 
+var squad: Array[String]
 var slot_index: int = 0
 
 @onready var class_name_label: Label = $ClassNameLabel
@@ -21,12 +22,13 @@ func _ready() -> void:
 	if next_button:
 		next_button.pressed.connect(_on_next_pressed)
 
-func setup(index: int) -> void:
+func setup(index: int, team: Array[String]) -> void:
+	squad = team
 	slot_index = index
 	update_ui()
 
 func update_ui() -> void:
-	var class_data = SquadManager.get_class_data(slot_index)
+	var class_data = SquadManager.get_class_data(slot_index, squad)
 	if class_data:
 		class_name_label.text = class_data.display_name
 		if class_data.sprite_texture:
@@ -42,9 +44,9 @@ func update_ui() -> void:
 			armor_label.text = "🛡️ ARMOR: " + str(class_data.max_armor)
 
 func _on_prev_pressed() -> void:
-	SquadManager.cycle_class(slot_index, -1)
+	SquadManager.cycle_class(slot_index, -1, squad)
 	update_ui()
 
 func _on_next_pressed() -> void:
-	SquadManager.cycle_class(slot_index, 1)
+	SquadManager.cycle_class(slot_index, 1, squad)
 	update_ui()

@@ -4,7 +4,6 @@ const ACTOR_SCENE = preload("res://scenes/actor_player.tscn")
 
 @onready var turn_manager: Node = $Tiles/TurnManager
 
-var enemy_squad_classes: Array[String] = []
 var arena_rect: Rect2
 
 func _ready() -> void:
@@ -37,7 +36,7 @@ func _draw() -> void:
 func _spawn_squad() -> void:
 	var squad_size = SquadManager.squad_classes.size()
 	for i in range(squad_size):
-		var class_data = SquadManager.get_class_data(i)
+		var class_data = SquadManager.get_class_data(i, SquadManager.squad_classes)
 		if not class_data: continue
 		
 		var new_actor = _create_actor(class_data, true, i)
@@ -46,12 +45,9 @@ func _spawn_squad() -> void:
 		print("✅ Spawned Ally: ", new_actor.name)
 
 func _spawn_enemies() -> void:
-	for i in range(enemy_squad_classes.size()):
-		var class_path = enemy_squad_classes[i]
-		var class_data = load(class_path) as ClassData
-		if not class_data:
-			push_error("❌ FAILED to load enemy class: " + class_path + ". Check the file path!")
-			continue
+	for i in range(SquadManager.enemy_squad_classes.size()):
+		var class_data = SquadManager.get_class_data(i, SquadManager.enemy_squad_classes)
+		if not class_data: continue
 		
 		var new_actor = _create_actor(class_data, false, i)
 		add_child(new_actor)
@@ -154,7 +150,7 @@ func _on_new_battle_pressed() -> void:
 			child.queue_free()
 	
 	turn_manager.reset_battle()
-	SquadManager.squad_classes = SquadManager.generate_random_unique_squad(3)
+	SquadManager.randomize_teams()
 	_spawn_squad()
 	start_battle()
 	print("✅ New battle started!")
@@ -171,11 +167,10 @@ func start_battle() -> void:
 		push_error("❌ TurnManager not found!")
 		return
 	
-	# Generate random enemy squad
-	enemy_squad_classes = SquadManager.generate_random_enemy_squad(3)
-	print("🎲 Random Enemy Squad Generated: ", enemy_squad_classes)
-	
-	# Spawn enemies
+	# The world can also be launched directly from the editor.
+	if SquadManager.enemy_squad_classes.is_empty():
+		SquadManager.enemy_squad_classes = SquadManager.generate_random_enemy_squad()
+
 	_spawn_enemies()
 	
 	# Start the battle in TurnManager

@@ -18,7 +18,7 @@ func _on_set_battle_button_pressed() -> void:
 
 func _on_quick_battle_button_pressed() -> void:
 	print("⚔️ Quick Battle pressed!")
-	SquadManager.squad_classes = SquadManager.generate_random_unique_squad(3)
+	SquadManager.randomize_teams()
 	print("🎲 Player squad: ", SquadManager.squad_classes)
 	get_tree().change_scene_to_file("res://scenes/world.tscn")
 

@@ -4,7 +4,7 @@
 [ext_resource type="Script" uid="uid://b217idjjy25pn" path="res://Scripts/class_data.gd" id="1_pgf8t"]
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="2_4ll2s"]
 [ext_resource type="Resource" uid="uid://dhq4w7rks2v1n" path="res://data/skills/hook.tres" id="4_d5lh6"]
-[ext_resource type="Texture2D" uid="uid://dy28ogqn2s4vd" path="res://ART/Laqu.png" id="4_h7f0u"]
+[ext_resource type="Texture2D" path="res://ART/Laqu.png" id="4_h7f0u"]
 
 [resource]
 script = ExtResource("1_pgf8t")

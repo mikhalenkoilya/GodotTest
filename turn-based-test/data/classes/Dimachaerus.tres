@@ -5,7 +5,7 @@
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="2_ccmgm"]
 [ext_resource type="Resource" uid="uid://b2mnhmcd5w53r" path="res://data/skills/flurry.tres" id="4_a6rga"]
 [ext_resource type="SpriteFrames" uid="uid://bywsnduprwm76" path="res://data/abilities/warrior.res" id="4_oyrah"]
-[ext_resource type="Texture2D" uid="uid://dodykn84h0m1e" path="res://ART/Dm.png" id="6_a6rga"]
+[ext_resource type="Texture2D" path="res://ART/Dm.png" id="6_a6rga"]
 
 [resource]
 script = ExtResource("1_gvqsg")

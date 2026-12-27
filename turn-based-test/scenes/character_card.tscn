@@ -3,18 +3,18 @@
 [ext_resource type="Script" uid="uid://c6kcrqaoe6lsy" path="res://Scripts/character_card.gd" id="1_3nck4"]
 
 [node name="Character_card" type="VBoxContainer" unique_id=1270507088]
-offset_left = 37.0
-offset_top = 37.000008
-offset_right = 342.0
-offset_bottom = 513.4694
-scale = Vector2(1, 1.0078639)
+custom_minimum_size = Vector2(180, 0)
 script = ExtResource("1_3nck4")
 
 [node name="ClassNameLabel" type="Label" parent="." unique_id=1470915681]
 layout_mode = 2
+horizontal_alignment = 1
 
 [node name="SpriteRect" type="TextureRect" parent="." unique_id=1271906936]
 layout_mode = 2
+custom_minimum_size = Vector2(0, 180)
+expand_mode = 1
+stretch_mode = 5
 
 [node name="StatsContainer" type="VBoxContainer" parent="." unique_id=860445257]
 modulate = Color(1, 1, 0.9137255, 1)
@@ -22,29 +22,39 @@ layout_mode = 2
 
 [node name="HPLabel" type="Label" parent="StatsContainer" unique_id=1685978663]
 layout_mode = 2
+horizontal_alignment = 1
 
 [node name="DmgLabel" type="Label" parent="StatsContainer" unique_id=1883935103]
 layout_mode = 2
+horizontal_alignment = 1
 
 [node name="MoveLabel" type="Label" parent="StatsContainer" unique_id=2068702424]
 layout_mode = 2
+horizontal_alignment = 1
 
 [node name="RangeLabel" type="Label" parent="StatsContainer" unique_id=1638725263]
 layout_mode = 2
+horizontal_alignment = 1
 
 [node name="ArmorLabel" type="Label" parent="StatsContainer" unique_id=1878278150]
 layout_mode = 2
+horizontal_alignment = 1
 
 [node name="MagicLabel" type="Label" parent="StatsContainer" unique_id=2082474676]
 layout_mode = 2
+horizontal_alignment = 1
 
 [node name="ButtonsContainer" type="HBoxContainer" parent="." unique_id=1810252982]
 layout_mode = 2
 
 [node name="PrevButton" type="Button" parent="ButtonsContainer" unique_id=727558800]
 layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 40)
 text = "<"
 
 [node name="NextButton" type="Button" parent="ButtonsContainer" unique_id=1535608568]
 layout_mode = 2
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 40)
 text = ">"
