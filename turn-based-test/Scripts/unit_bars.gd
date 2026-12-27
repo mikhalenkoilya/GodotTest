@@ -5,7 +5,7 @@ extends Node2D
 ## segment WIDTH proportional to its points — so a full bar is always completely
 ## filled and never looks like the unit took damage. Armor sits ABOVE HP.
 ##
-## Self-updating: reads the parent Actor each frame, redraws only on change,
+## Self-updating: reads the detached display state each frame, redraws only on change,
 ## with a short smooth fill. Buffs (Ironclad +15) add gold overflow segments.
 ##
 ## Created automatically by Actor._ready() when Actor.show_bars is true.
@@ -29,7 +29,7 @@ const HP_FULL := Color(0.30, 0.80, 0.32)
 const HP_MID := Color(0.92, 0.80, 0.22)
 const HP_LOW := Color(0.86, 0.22, 0.20)
 
-var _actor: Actor = null
+var _unit: UnitState = null
 var _width: float = 30.0
 var _disp_hp: float = 0.0
 var _disp_armor: float = 0.0
@@ -40,12 +40,12 @@ var _last_armor_max: int = -1
 
 
 func _ready() -> void:
-	_actor = get_parent() as Actor
+	_unit = (get_parent() as Actor).display_state
 	_detect_cell_size()
 	_layout()
-	if _actor != null:
-		_disp_hp = float(_actor.current_health)
-		_disp_armor = float(_actor.current_armor)
+	if _unit != null:
+		_disp_hp = float(_unit.health)
+		_disp_armor = float(_unit.armor)
 	queue_redraw()
 
 
@@ -74,15 +74,15 @@ func _layout() -> void:
 
 
 func _process(delta: float) -> void:
-	if _actor == null:
+	if _unit == null:
 		return
-	if _actor.is_dead:
+	if _unit.is_dead:
 		visible = false
 		return
 
-	var hp: int = _actor.current_health
-	var armor: int = _actor.current_armor
-	var max_hp: int = _actor.max_health
+	var hp: int = _unit.health
+	var armor: int = _unit.armor
+	var max_hp: int = _unit.max_health
 	var armor_max: int = get_armor_bar_max()
 	var changed: bool = (hp != _last_hp or armor != _last_armor
 		or max_hp != _last_max_hp or armor_max != _last_armor_max)
@@ -114,22 +114,22 @@ func _process(delta: float) -> void:
 ## Effective armor scale: buffs can exceed the class max, so extra segments
 ## appear instead of the bar overflowing past 100%.
 func get_armor_bar_max() -> int:
-	if _actor == null:
+	if _unit == null:
 		return 0
-	return maxi(_actor.max_armor, _actor.current_armor)
+	return maxi(_unit.max_armor, _unit.armor)
 
 
 func _draw() -> void:
-	if _actor == null:
+	if _unit == null:
 		return
 	var x: float = -_width * 0.5
 
 	# --- Armor (TOP), segmented, gold buff overflow ---
 	var armor_max: float = float(get_armor_bar_max())
-	_draw_segmented(Rect2(x, 0.0, _width, armor_height), _disp_armor, armor_max, float(_actor.max_armor), true, 0.0)
+	_draw_segmented(Rect2(x, 0.0, _width, armor_height), _disp_armor, armor_max, float(_unit.max_armor), true, 0.0)
 
 	# --- HP (BOTTOM), segmented, colour by remaining fraction ---
-	var max_hp: float = maxf(float(_actor.max_health), 1.0)
+	var max_hp: float = maxf(float(_unit.max_health), 1.0)
 	var hp_frac: float = clampf(_disp_hp / max_hp, 0.0, 1.0)
 	_draw_segmented(Rect2(x, armor_height + gap, _width, hp_height), _disp_hp, max_hp, max_hp, false, hp_frac)
 

@@ -1,7 +1,6 @@
 extends Camera2D
 
-@export var grid_tiles: Vector2i = Vector2i(8, 8)
-@export var tile_size: int = 32
+var _arena: Rect2
 @export_range(0.5, 1.0) var fit_padding: float = 0.95
 # Used only if CombatUI isn't found
 @export var fallback_top_margin: float = 96.0
@@ -9,9 +8,14 @@ extends Camera2D
 
 func _ready() -> void:
 	get_tree().root.size_changed.connect(_update_zoom)
+
+func frame_arena(arena: Rect2) -> void:
+	_arena = arena
 	_update_zoom()
 
 func _update_zoom() -> void:
+	if not _arena.has_area():
+		return
 	var window_size := get_viewport().get_visible_rect().size
 	var top := fallback_top_margin
 	var bottom := fallback_bottom_margin
@@ -24,14 +28,14 @@ func _update_zoom() -> void:
 
 	# Free vertical band between queue bar (top) and stats bar (bottom)
 	var band_height: float = maxf(window_size.y - top - bottom, 100.0)
-	var grid_pixel_size := Vector2(grid_tiles.x * tile_size, grid_tiles.y * tile_size)
+	var grid_pixel_size := _arena.size
 
 	var final_scale: float = minf(window_size.x / grid_pixel_size.x, band_height / grid_pixel_size.y) * fit_padding
 	zoom = Vector2(final_scale, final_scale)
 
 	# Center the grid inside the band, not the whole window.
 	# Screen pos of world point p = (p - camera_pos) * zoom + window/2
-	var grid_center := grid_pixel_size / 2.0
+	var grid_center := _arena.get_center()
 	var band_center := Vector2(window_size.x / 2.0, top + band_height / 2.0)
 	global_position = grid_center + (window_size / 2.0 - band_center) / final_scale
 

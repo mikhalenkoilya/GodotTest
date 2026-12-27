@@ -10,8 +10,12 @@ const DOCK_HEIGHT := 64.0
 const DOCK_WIDTH := 480.0
 const ICON_BTN := Vector2(48, 48)
 
-var turn_manager: Node = null
-var current_actor: Actor = null
+signal end_turn_requested
+signal queue_hovered(unit_id: int)
+signal queue_exited
+
+var current_unit: UnitState
+var tooltip: SkillTooltip
 
 var turn_queue_panel: PanelContainer = null
 var turn_queue_box: HBoxContainer = null
@@ -26,6 +30,8 @@ var phase_label: Label = null
 var _cards_shifted := false
 var _attack_presentation_active := false
 var _card_slide_tween: Tween = null
+var _hover_fade: Tween
+var _hovered: UnitState
 var _ai_turn_active := false
 
 func get_ui_margins() -> Vector2:
@@ -42,17 +48,27 @@ func _ready() -> void:
 
 	_build_action_dock()
 	_create_turn_queue_panel()
-	SkillTooltip.install(self)
+	tooltip = SkillTooltip.install(self)
 
-func _process(_delta: float) -> void:
-	if player_card: player_card.refresh()
-	if target_card and target_card.visible: target_card.refresh()
+func refresh_cards() -> void:
+	player_card.refresh()
+	target_card.refresh()
 
-func bind_turn_manager(tm: Node) -> void:
-	turn_manager = tm
-	if tm.has_signal("turn_queue_changed") and not tm.turn_queue_changed.is_connected(_refresh_turn_queue):
-		tm.turn_queue_changed.connect(_refresh_turn_queue)
-	_refresh_turn_queue()
+func show_turn(entries: Array[UnitState], human: bool) -> void:
+	_stop_hover_fade()
+	_refresh_turn_queue(entries)
+	current_unit = entries.front() if not entries.is_empty() else null
+	tooltip.set_unit(current_unit)
+	if not current_unit:
+		player_card.visible = false
+		target_card.visible = false
+		skill_container.visible = false
+		end_turn_button.disabled = true
+		phase_label.text = ""
+	elif human:
+		update_player_stats(current_unit)
+	else:
+		show_ai_turn(current_unit)
 
 # MARK: - Turn Queue (no black panel)
 func _create_turn_queue_panel() -> void:
@@ -71,26 +87,15 @@ func _create_turn_queue_panel() -> void:
 	turn_queue_panel.add_child(turn_queue_box)
 	$UIContainer.add_child(turn_queue_panel)
 
-func _refresh_turn_queue() -> void:
-	if turn_queue_box == null or not is_instance_valid(turn_manager):
-		return
+func _refresh_turn_queue(entries: Array[UnitState]) -> void:
 	for child in turn_queue_box.get_children():
 		turn_queue_box.remove_child(child)
 		child.queue_free()
-
-	var entries: Array[Actor] = []
-	var acting: Actor = turn_manager.current_actor
-	if is_instance_valid(acting) and not acting.is_dead:
-		entries.append(acting)
-	for a: Actor in turn_manager.turn_queue:
-		if is_instance_valid(a) and not a.is_dead and not entries.has(a):
-			entries.append(a)
-
 	for i in entries.size():
 		turn_queue_box.add_child(_create_queue_icon(entries[i], i == 0))
 	turn_queue_panel.visible = not entries.is_empty()
 
-func _create_queue_icon(actor: Actor, is_current: bool) -> Control:
+func _create_queue_icon(unit: UnitState, is_current: bool) -> Control:
 	var slot := VBoxContainer.new()
 	slot.add_theme_constant_override("separation", 2)
 	slot.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -106,7 +111,7 @@ func _create_queue_icon(actor: Actor, is_current: bool) -> Control:
 		sb.shadow_color = Color(1.0, 0.84, 0.3, 0.5)
 		sb.shadow_size = 6
 	else:
-		sb.border_color = Color(0.35, 0.8, 0.45) if actor.is_friendly else Color(0.85, 0.35, 0.3)
+		sb.border_color = Color(0.35, 0.8, 0.45) if unit.is_friendly else Color(0.85, 0.35, 0.3)
 		sb.set_border_width_all(2)
 	frame.add_theme_stylebox_override("panel", sb)
 
@@ -115,13 +120,13 @@ func _create_queue_icon(actor: Actor, is_current: bool) -> Control:
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if actor.class_data and actor.class_data.sprite_texture:
-		icon.texture = actor.class_data.sprite_texture
+	if unit.class_data and unit.class_data.sprite_texture:
+		icon.texture = unit.class_data.sprite_texture
 	frame.add_child(icon)
 	slot.add_child(frame)
 
 	var init_label := Label.new()
-	init_label.text = str(actor.class_data.initiative) if actor.class_data else "?"
+	init_label.text = str(unit.class_data.initiative) if unit.class_data else "?"
 	init_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	init_label.add_theme_font_size_override("font_size", 12)
 	init_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.85))
@@ -129,21 +134,22 @@ func _create_queue_icon(actor: Actor, is_current: bool) -> Control:
 	init_label.add_theme_constant_override("shadow_offset_y", 1)
 	slot.add_child(init_label)
 
-	var display := actor.class_data.display_name if actor.class_data else String(actor.name)
+	var display := unit.class_data.display_name if unit.class_data else "Unit %d" % unit.id
 	slot.tooltip_text = "%s — Init %s" % [display, init_label.text]
 
-	slot.mouse_entered.connect(_on_queue_icon_hovered.bind(actor))
+	slot.mouse_entered.connect(_on_queue_icon_hovered.bind(unit))
 	slot.mouse_exited.connect(_on_queue_icon_unhovered)
 	return slot
 
-func _on_queue_icon_hovered(actor: Actor) -> void:
-	if is_instance_valid(turn_manager) and turn_manager.has_method("highlight_actor_from_queue"):
-		turn_manager.highlight_actor_from_queue(actor)
-	update_target_stats(actor)
+func _on_queue_icon_hovered(unit: UnitState) -> void:
+	if _attack_presentation_active or unit.is_dead:
+		return
+	queue_hovered.emit(unit.id)
+	update_target_stats(unit)
 
 func _on_queue_icon_unhovered() -> void:
-	if is_instance_valid(turn_manager) and turn_manager.has_method("_clear_queue_highlight"):
-		turn_manager._clear_queue_highlight()
+	queue_exited.emit()
+	clear_target_stats()
 
 # MARK: - Action Dock + Cards + VS
 func _build_action_dock() -> void:
@@ -237,20 +243,12 @@ func _build_action_dock() -> void:
 	$UIContainer.add_child(vs_label)
 	player_card.visible = false   
 
-func update_phase_indicator() -> void:
-	if not phase_label or not is_instance_valid(turn_manager): return
-	var phase = turn_manager.get("current_phase")
-	if phase == 0:
-		phase_label.text = "● MOVE ▸ attack"
-	elif phase == 1:
-		phase_label.text = "move ▸ ● ATTACK"
-	_refresh_turn_queue()
+func update_phase_indicator(phase: BattleState.Phase) -> void:
+	phase_label.text = "● MOVE ▸ attack" if phase == BattleState.Phase.MOVE else "move ▸ ● ATTACK"
 
 func _on_end_turn_pressed() -> void:
-	if is_instance_valid(turn_manager) and turn_manager.has_method("request_end_turn"):
-		turn_manager.request_end_turn()
+	end_turn_requested.emit()
 
-# MARK: - Slide-to-center presentation
 func _set_target_presented(presented: bool) -> void:
 	_cards_shifted = presented
 	var vp_w: float = get_viewport().get_visible_rect().size.x
@@ -284,38 +282,38 @@ func _set_target_presented(presented: bool) -> void:
 			.set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 
 # MARK: - Player stats / skill buttons
-func update_player_stats(actor: Actor) -> void:
-	current_actor = actor
+func update_player_stats(unit: UnitState) -> void:
+	current_unit = unit
 	_ai_turn_active = false
 	end_turn_button.visible = true
 	player_card.visible = true           # 🆕 карточка игрока снова видна
 	if not _attack_presentation_active:
 		target_card.visible = false
-	if actor and actor.class_data:
-		player_card.bind(actor)
+	if unit and unit.class_data:
+		player_card.bind(unit)
 		skill_container.visible = true
-		_update_skill_buttons(actor)
+		_update_skill_buttons(unit)
 		end_turn_button.disabled = false
 	else:
 		skill_container.visible = false
 		end_turn_button.disabled = true
-	update_phase_indicator()
+	update_phase_indicator(BattleState.Phase.MOVE)
 
-func _update_skill_buttons(actor: Actor) -> void:
+func _update_skill_buttons(unit: UnitState) -> void:
 	for child in skill_container.get_children():
 		skill_container.remove_child(child)
 		child.queue_free()
-	if not actor or not actor.class_data:
+	if not unit or not unit.class_data:
 		return
 
-	var basic_btn := _create_skill_button(null, true, false)
+	var basic_btn := _create_skill_button(null, true, unit.is_disarmed or unit.is_stunned)
 	basic_btn.pressed.connect(_on_basic_attack_pressed)
 	skill_container.add_child(basic_btn)
 
-	for skill in actor.class_data.skills:
-		var cooldown = actor.get_cooldown_remaining(skill)
+	for skill in unit.class_data.skills:
+		var cooldown: int = unit.cooldowns.get(skill.display_name, 0)
 		var is_on_cooldown = cooldown > 0
-		var is_blocked = skill.blocked_by_disarm and not actor.can_attack()
+		var is_blocked := not unit.can_use_skill(skill)
 		var skill_btn := _create_skill_button(skill, false, is_on_cooldown or is_blocked)
 		if is_on_cooldown:
 			_add_cooldown_badge(skill_btn, cooldown)
@@ -354,6 +352,7 @@ func _create_skill_button(skill: SkillData, basic: bool, disabled: bool) -> Butt
 	if disabled:
 		btn.modulate = Color(0.5, 0.5, 0.55, 0.8)
 
+	tooltip.wire_button(btn)
 	return btn
 
 func _add_cooldown_badge(btn: Button, cd: int) -> void:
@@ -379,28 +378,42 @@ func _on_skill_pressed(skill: SkillData) -> void:
 	skill_selected.emit(skill)
 
 # MARK: - Target card
-func update_target_stats(target: Actor) -> void:
+func _stop_hover_fade() -> void:
+	_hovered = null
+	if _hover_fade and _hover_fade.is_valid():
+		_hover_fade.kill()
+	_hover_fade = null
+	target_card.modulate.a = 1.0
+
+func update_target_stats(target: UnitState) -> void:
 	if _attack_presentation_active or _ai_turn_active: return
 	if target == null or not is_instance_valid(target):
 		clear_target_stats(); return
+	if target == _hovered:
+		return
+	_stop_hover_fade()
+	_hovered = target
 	target_card.bind(target)
 	if not target_card.visible:
 		target_card.visible = true
 		target_card.modulate.a = 0.0
-		create_tween().tween_property(target_card, "modulate:a", 1.0, 0.15)
+		_hover_fade = create_tween()
+		_hover_fade.tween_property(target_card, "modulate:a", 1.0, 0.15)
 
 func clear_target_stats() -> void:
-	if _attack_presentation_active or _ai_turn_active: return
+	if _attack_presentation_active or _ai_turn_active or not _hovered: return
 	if target_card.visible:
-		var t := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-		t.tween_property(target_card, "modulate:a", 0.0, 0.12)
-		t.chain().tween_callback(func(): target_card.visible = false)
+		_stop_hover_fade()
+		_hover_fade = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_hover_fade.tween_property(target_card, "modulate:a", 0.0, 0.12)
+		_hover_fade.tween_callback(func(): target_card.visible = false)
 
-func present_attack(attacker: Actor, target: Actor) -> void:
+func present_attack(attacker: UnitState, target: UnitState) -> void:
 	if attacker == null or target == null: return
-	var friendly_unit: Actor = attacker if attacker.is_friendly else target
-	var enemy_unit: Actor = target if attacker.is_friendly else attacker
+	var friendly_unit: UnitState = attacker if attacker.is_friendly else target
+	var enemy_unit: UnitState = target if attacker.is_friendly else attacker
 	if not is_instance_valid(friendly_unit) or not is_instance_valid(enemy_unit): return
+	_stop_hover_fade()
 	_attack_presentation_active = true
 	player_card.visible = true           # 🆕 на время VS-слайда показываем союзника
 	player_card.bind(friendly_unit)
@@ -416,25 +429,24 @@ func dismiss_attack_presentation() -> void:
 	await get_tree().create_timer(0.2).timeout
 	if _attack_presentation_active:
 		return
-	if _ai_turn_active and is_instance_valid(current_actor):
-		_show_ai_card(current_actor)
+	if _ai_turn_active and is_instance_valid(current_unit):
+		_show_ai_card(current_unit)
 	else:
 		target_card.visible = false
 
-func show_ai_turn(actor: Actor) -> void:
-	current_actor = actor
+func show_ai_turn(unit: UnitState) -> void:
+	current_unit = unit
 	_ai_turn_active = true
 	skill_container.visible = false
 	end_turn_button.disabled = true
 	end_turn_button.visible = not SquadManager.ai_player
-	phase_label.text = "🤖 ALLY TURN" if actor.is_friendly else "🤖 ENEMY TURN"
-	_refresh_turn_queue()
+	phase_label.text = "🤖 ALLY TURN" if unit.is_friendly else "🤖 ENEMY TURN"
 	if not _attack_presentation_active:
-		_show_ai_card(actor)
+		_show_ai_card(unit)
 
-func _show_ai_card(actor: Actor) -> void:
-	player_card.visible = actor.is_friendly
-	target_card.visible = not actor.is_friendly
-	var card := player_card if actor.is_friendly else target_card
-	card.bind(actor)
+func _show_ai_card(unit: UnitState) -> void:
+	player_card.visible = unit.is_friendly
+	target_card.visible = not unit.is_friendly
+	var card := player_card if unit.is_friendly else target_card
+	card.bind(unit)
 	card.modulate.a = 1.0

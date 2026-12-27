@@ -3,7 +3,7 @@ extends PanelContainer
 
 const CARD_SIZE := Vector2(320, 104)
 
-var _actor: Actor = null
+var _unit: UnitState = null
 var portrait: TextureRect
 var name_label: Label
 var hp_bar: ProgressBar
@@ -93,30 +93,29 @@ func _make_bar_row(is_hp: bool) -> Control:
 		armor_bar = bar; armor_label = val
 	return container
 
-func bind(actor: Actor) -> void:
-	_actor = actor
-	if actor == null: return
-	name_label.text = actor.class_data.display_name if actor.class_data else actor.name
-	if actor.class_data and actor.class_data.sprite_texture:
-		portrait.texture = actor.class_data.sprite_texture
+func bind(unit: UnitState) -> void:
+	_unit = unit
+	if unit == null: return
+	name_label.text = unit.class_data.display_name if unit.class_data else "Unit %d" % unit.id
+	portrait.texture = unit.class_data.sprite_texture if unit.class_data else null
 	
 	# 🆕 Update border color based on faction
 	if _sb:
-		_sb.border_color = Color("#38BDF8") if actor.is_friendly else Color("#EF4444")
+		_sb.border_color = Color("#38BDF8") if unit.is_friendly else Color("#EF4444")
 	
 	refresh()
 
 func refresh() -> void:
-	if _actor == null or not is_instance_valid(_actor): return
-	var max_hp := maxi(_actor.max_health, 1)
+	if _unit == null or not is_instance_valid(_unit): return
+	var max_hp := maxi(_unit.max_health, 1)
 	hp_bar.max_value = max_hp
-	hp_bar.value = _actor.current_health
-	hp_label.text = "%d/%d" % [_actor.current_health, max_hp]
-	var frac := float(_actor.current_health) / float(max_hp)
+	hp_bar.value = _unit.health
+	hp_label.text = "%d/%d" % [_unit.health, max_hp]
+	var frac := float(_unit.health) / float(max_hp)
 	_hp_fill.bg_color = Color(0.30, 0.80, 0.32).lerp(Color(0.86, 0.22, 0.20), 1.0 - clampf(frac * 2.0, 0.0, 1.0))
 
-	var armor_max := maxi(maxi(_actor.max_armor, _actor.current_armor), 1)
+	var armor_max := maxi(maxi(_unit.max_armor, _unit.armor), 1)
 	armor_bar.max_value = armor_max
-	armor_bar.value = _actor.current_armor
-	armor_label.text = "%d/%d" % [_actor.current_armor, armor_max]
-	_armor_fill.bg_color = Color(1.0, 0.80, 0.35) if _actor.current_armor > _actor.max_armor else Color(0.55, 0.66, 0.85)
+	armor_bar.value = _unit.armor
+	armor_label.text = "%d/%d" % [_unit.armor, armor_max]
+	_armor_fill.bg_color = Color(1.0, 0.80, 0.35) if _unit.armor > _unit.max_armor else Color(0.55, 0.66, 0.85)

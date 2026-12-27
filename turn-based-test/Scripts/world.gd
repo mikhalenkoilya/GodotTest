@@ -5,8 +5,16 @@ const ACTOR_SCENE = preload("res://scenes/actor_player.tscn")
 @onready var turn_manager: Node = $Tiles/TurnManager
 
 var enemy_squad_classes: Array[String] = []
+var arena_rect: Rect2
 
 func _ready() -> void:
+	var tiles: TileMapLayer = $Tiles
+	var bounds: Rect2i = turn_manager.arena_bounds
+	var size := Vector2(tiles.tile_set.tile_size)
+	var first := tiles.map_to_local(bounds.position) - size * 0.5
+	arena_rect = Rect2(to_local(tiles.to_global(first)), Vector2(bounds.size) * size)
+	$Camera2D.frame_arena(Rect2(to_global(arena_rect.position), arena_rect.size))
+
 	_spawn_squad()
 	
 	if turn_manager:
@@ -15,6 +23,16 @@ func _ready() -> void:
 		push_error("TurnManager not found at $Tiles/TurnManager!")
 	
 	start_battle() 
+
+func _draw() -> void:
+	# Keep the entire frame outside the playable tiles.
+	var rim := arena_rect.grow(2.0)
+	draw_rect(rim, Color("#241f1a"), false, 4.0)
+	draw_rect(rim, Color("#ac8752"), false, 1.0)
+	for x in [-1, 1]:
+		for y in [-1, 1]:
+			var corner := rim.get_center() + rim.size * Vector2(x, y) * 0.5
+			draw_polyline([corner - Vector2(x * 9, 0), corner, corner - Vector2(0, y * 9)], Color("#ecc47e"), 2.0)
 
 func _spawn_squad() -> void:
 	var squad_size = SquadManager.squad_classes.size()
@@ -64,7 +82,7 @@ func _on_game_over(player_won: bool) -> void:
 	
 	# Disable further input processing on the turn manager
 	if turn_manager:
-		turn_manager.set_process_input(false)
+		turn_manager.set_process_unhandled_input(false)
 	
 	# 1. Create a CanvasLayer to ensure UI is on top of everything
 	var overlay = CanvasLayer.new()
@@ -135,26 +153,10 @@ func _on_new_battle_pressed() -> void:
 		if child is Actor:
 			child.queue_free()
 	
-	# 3. Reset TurnManager state
-	if turn_manager:
-		turn_manager.friendly_actors.clear()
-		turn_manager.enemy_actors.clear()
-		turn_manager.turn_queue.clear()
-		turn_manager.current_actor = null
-		turn_manager.set_process_input(true)
-	
-	# 4. Generate fresh random squads (unique classes)
+	turn_manager.reset_battle()
 	SquadManager.squad_classes = SquadManager.generate_random_unique_squad(3)
-	enemy_squad_classes = SquadManager.generate_random_enemy_squad(3)
-	print("🎲 New Player Squad: ", SquadManager.squad_classes)
-	print("🎲 New Enemy Squad: ", enemy_squad_classes)
-	
-	# 5. Spawn new actors
 	_spawn_squad()
-	_spawn_enemies()
-	
-	# 6. Restart battle
-	turn_manager.start_battle()
+	start_battle()
 	print("✅ New battle started!")
 
 # 🆕 UPDATED: Exit to main menu (not pre_combat_screen)

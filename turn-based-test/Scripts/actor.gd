@@ -1,62 +1,104 @@
 class_name Actor
 extends CharacterBody2D
 
+const DamageCalculator = preload("res://Scripts/damage_calculator.gd")
+
 signal died(actor: Actor)
 signal movement_started(actor: Actor, destination_global: Vector2)
 
-@export var class_data: ClassData
-@export var is_friendly: bool = true
+## Stable view for the HUD, bars and legacy Actor API. Never references a live rules unit.
+var display_state := UnitState.new()
+
+@export var class_data: ClassData:
+	set(value):
+		class_data = value
+		display_state.class_data = value
+@export var is_friendly: bool = true:
+	set(value):
+		is_friendly = value
+		display_state.is_friendly = value
+var battle_id: int:
+	set(value):
+		battle_id = value
+		display_state.id = value
 @export var class_sprite_frames: SpriteFrames
-@export var attack_pattern: AttackPattern
+@export var attack_pattern: AttackPattern:
+	set(value):
+		attack_pattern = value
+		display_state.attack_pattern = value
 @export var show_bars: bool = true          # HP + Armor bars under the unit
 
 @onready var sprite: AnimatedSprite2D = get_node_or_null("AnimatedSprite2D")
 
-var current_health: int = 0
-var current_armor: int = 0
-var is_dead: bool = false
-var remaining_counter_attacks: int = 0
-var active_statuses: Array[StatusEffect] = []
-var current_cooldowns: Dictionary = {}
-var skills_used_this_turn: Array[String] = []  # Track skills used this turn
-
-# 🆕 GDD: Temporary Buffs & Overrides
-var temp_armor: int = 0
-var damage_reduction: float = 0.0
-var _basic_attack_pattern_override: AttackPattern = null
-var _override_turns_remaining: int = 0
-var temp_attack_bonus: int = 0
-var _attack_bonus_turns_remaining: int = 0
-
-# 🆕 Ironclad Advance: generic stat-modifier system (see IroncladAdvanceEffect).
-# armor_base tracks the undamaged base Armor; current_armor is ALWAYS
-# armor_base + Σ(ARMOR modifiers) → clean recalculation, zero permanent drift.
-var armor_base: int = 0
-var stat_modifiers: Array[IroncladAdvanceEffect.StatModifier] = []
+# Compatibility properties for standalone effects and the existing AI planner.
+var current_health: int:
+	get: return display_state.health
+	set(value): display_state.health = value
+var current_armor: int:
+	get: return display_state.armor
+	set(value): display_state.armor = value
+var is_dead: bool:
+	get: return display_state.is_dead
+	set(value): display_state.is_dead = value
+var remaining_counter_attacks: int:
+	get: return display_state.remaining_counter_attacks
+	set(value): display_state.remaining_counter_attacks = value
+var active_statuses: Array[StatusEffect]:
+	get: return display_state.statuses
+	set(value): display_state.statuses = value
+var current_cooldowns: Dictionary:
+	get: return display_state.cooldowns
+	set(value): display_state.cooldowns = value
+var skills_used_this_turn: Array[String]:
+	get: return display_state.skills_used_this_turn
+	set(value): display_state.skills_used_this_turn = value
+var temp_armor: int:
+	get: return display_state.temp_armor
+	set(value): display_state.temp_armor = value
+var damage_reduction: float:
+	get: return display_state.damage_reduction
+	set(value): display_state.damage_reduction = value
+var _basic_attack_pattern_override: AttackPattern:
+	get: return display_state.pattern_override
+	set(value): display_state.pattern_override = value
+var _override_turns_remaining: int:
+	get: return display_state.override_turns_remaining
+	set(value): display_state.override_turns_remaining = value
+var temp_attack_bonus: int:
+	get: return display_state.temp_attack_bonus
+	set(value): display_state.temp_attack_bonus = value
+var _attack_bonus_turns_remaining: int:
+	get: return display_state.attack_bonus_turns_remaining
+	set(value): display_state.attack_bonus_turns_remaining = value
+var armor_base: int:
+	get: return display_state.armor_base
+	set(value): display_state.armor_base = value
+var stat_modifiers: Array[IroncladAdvanceEffect.StatModifier]:
+	get: return display_state.modifiers
+	set(value): display_state.modifiers = value
+var is_stunned: bool:
+	get: return display_state.is_stunned
+	set(value): display_state.is_stunned = value
+var is_rooted: bool:
+	get: return display_state.is_rooted
+	set(value): display_state.is_rooted = value
+var is_disarmed: bool:
+	get: return display_state.is_disarmed
+	set(value): display_state.is_disarmed = value
 var _ironclad_expiry_callable: Callable = Callable()
 
 const FRIENDLY_COLOR = Color("#38BDF8") # Cool Blue
 const ENEMY_COLOR = Color("#EF4444")    # Warm Red
 
 var max_health: int:
-	get: return class_data.max_hp if class_data else 100
+	get: return display_state.max_health
 var max_armor: int:
-	get: return class_data.max_armor if class_data else 0
+	get: return display_state.max_armor
 var attack_damage: int:
-	get:
-		var base = class_data.attack_damage if class_data else 10
-		return base + temp_attack_bonus
-
+	get: return display_state.attack_damage()
 var current_basic_attack_pattern: AttackPattern:
-	get:
-		if _basic_attack_pattern_override != null and _override_turns_remaining > 0:
-			return _basic_attack_pattern_override
-		return attack_pattern if attack_pattern else (class_data.attack_pattern if class_data else null)
+	get: return display_state.basic_pattern()
 
-# MARK: - GDD Status Effects
-var is_stunned: bool = false
-var is_rooted: bool = false
-var is_disarmed: bool = false
 var taunt_source: Actor = null
 
 var stun_duration: int = 0
@@ -104,16 +146,10 @@ func update_status_effects() -> void:
 	_update_status_flags()
 
 func _update_status_flags() -> void:
-	is_stunned = false
-	is_rooted = false
-	is_disarmed = false
-	for status in active_statuses:
-		match status.type:
-			StatusEffect.Type.STUN: is_stunned = true
-			StatusEffect.Type.ROOT: is_rooted = true
-			StatusEffect.Type.DISARM: is_disarmed = true
+	display_state.refresh_flags()
 
 func _ready() -> void:
+	display_state.is_friendly = is_friendly
 	if not class_data:
 		push_warning("⚠️ Actor '%s' is missing Class Data!" % name)
 
@@ -137,13 +173,19 @@ func can_attack() -> bool:
 	return not (is_stunned or is_disarmed)
 
 func can_use_skill(skill: SkillData) -> bool:
-	if is_stunned:
-		return false
-	if skill == null:
-		return false
-	if is_disarmed and skill.blocked_by_disarm:
-		return false
-	return not is_skill_on_cooldown(skill)
+	return display_state.can_use_skill(skill)
+
+# A missing or looping clip must never hold the battle waiting for animation_finished.
+func _play_once(clip: StringName) -> void:
+	if not sprite or not sprite.sprite_frames:
+		return
+	var frames := sprite.sprite_frames
+	if not frames.has_animation(clip) or frames.get_frame_count(clip) == 0:
+		return
+	if frames.get_animation_loop(clip) or frames.get_animation_speed(clip) <= 0 or sprite.speed_scale == 0:
+		return
+	sprite.play(clip)
+	await sprite.animation_finished
 
 func perform_attack(target: Node2D = null) -> void:
 	if is_dead: return
@@ -157,9 +199,7 @@ func perform_attack(target: Node2D = null) -> void:
 			global_position += direction * 16.0
 			offset_applied = true
 
-	if sprite:
-		sprite.play("attack")
-		await sprite.animation_finished
+	await _play_once("attack")
 
 	if offset_applied:
 		var tween = create_tween()
@@ -183,64 +223,46 @@ func die() -> void:
 		tm.turn_changed.disconnect(_ironclad_expiry_callable)
 	_ironclad_expiry_callable = Callable()
 
-	if sprite:
-		sprite.play("death")
-		await sprite.animation_finished
-	visible = false
-	print("💀 %s погиб!" % name)
+	await present_death()
 	died.emit(self)
+
+func present_death() -> void:
+	await _play_once("death")
+	visible = false
 
 func take_damage(amount: int, armor_bypass_percent: float = 0.0, status_to_apply: StatusEffect = null) -> void:
 	if is_dead: return
 
-	var bypass_damage = int(amount * armor_bypass_percent)
-	var shield_damage = amount - bypass_damage
+	var hit := DamageCalculator.calculate(amount, current_armor, armor_bypass_percent)
 
-	# 🆕 FIX: объявлено ДО блока if — видно и внутри, и в попапах ниже
-	var absorbed := 0
+	print("⚔️ %s получает %d урона! (Пробивает броню: %d)" % [name, amount, hit.bypass])
 
-	if is_inside_tree():
-		print("⚔️ %s получает %d урона! (Пробивает броню: %d)" % [name, amount, bypass_damage])
-
-	if current_armor > 0 and shield_damage > 0:
-		absorbed = mini(current_armor, shield_damage)
-		current_armor -= absorbed
-		# 🆕 Keep the base in sync so buff removal never restores absorbed armor.
-		armor_base = maxi(armor_base - absorbed, 0)
-		shield_damage -= absorbed
-
-	var total_hp_damage = shield_damage + bypass_damage
-	if total_hp_damage > 0:
-		current_health = maxi(current_health - total_hp_damage, 0)
-
-	# Search actors live outside the scene tree and resolve hits synchronously.
+	armor_base = maxi(armor_base - hit.absorbed, 0)
+	current_armor -= hit.absorbed
+	current_health = maxi(0, current_health - hit.hp_damage)
 	if not is_inside_tree():
 		is_dead = current_health <= 0
-		if status_to_apply != null and not is_dead:
+		if status_to_apply and not is_dead:
 			apply_status_effect(status_to_apply)
 		return
+	await present_hit(hit.absorbed, hit.hp_damage, hit.bypass)
 
-	# 🆕 Floating feedback: синий = броня, красный = HP, оранжевый = пробитие
-	if absorbed > 0:
-		DamagePopup.spawn_armor(get_tree(), global_position, absorbed)
-	if total_hp_damage > 0:
-		DamagePopup.spawn_hp(get_tree(), global_position, total_hp_damage)
-	if bypass_damage > 0:
-		DamagePopup.spawn_bypass(get_tree(), global_position, bypass_damage)
-
-	print("🛡️ Броня: %d/%d | ❤️ HP: %d/%d" % [current_armor, max_armor, current_health, max_health])
-
-	if sprite:
-		sprite.play("hit")
-		await sprite.animation_finished
-
-		if current_health <= 0:
-			await die()
-		elif not is_dead and sprite:
-			sprite.play("idle")
-
+	if current_health <= 0:
+		await die()
+		return
 	if status_to_apply != null and not is_dead:
 		apply_status_effect(status_to_apply)
+
+func present_hit(absorbed: int, hp_damage: int, bypass: int) -> void:
+	if absorbed > 0:
+		DamagePopup.spawn_armor(get_tree(), global_position, absorbed)
+	if hp_damage > 0:
+		DamagePopup.spawn_hp(get_tree(), global_position, hp_damage)
+	if bypass > 0:
+		DamagePopup.spawn_bypass(get_tree(), global_position, bypass)
+	await _play_once("hit")
+	if sprite and current_health > 0 and not is_dead:
+		sprite.play("idle")
 
 func move_to(target_global_pos: Vector2) -> void:
 	if is_dead: return
@@ -250,6 +272,9 @@ func move_to(target_global_pos: Vector2) -> void:
 	if tm and tm.has_method("resolve_overwatch_reactions"):
 		await tm.resolve_overwatch_reactions(self, target_global_pos)
 	if is_dead: return  # реакция могла убить — движение отменяется
+	await present_move(target_global_pos)
+
+func present_move(target_global_pos: Vector2) -> void:
 	if sprite: sprite.play("walk")
 	var tween = create_tween()
 	tween.tween_property(self, "global_position", target_global_pos, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
@@ -338,14 +363,4 @@ func apply_status(status: StatusEffect) -> void:
 	apply_status_effect(status) 
 
 func get_effective_move_range() -> int:
-	if is_rooted:
-		return 0
-
-	var base_move = class_data.move_range if class_data else 0
-	var slow_count = 0
-
-	for status in active_statuses:
-		if status.type == StatusEffect.Type.SLOW:
-			slow_count += 1
-
-	return max(0, base_move - slow_count)
+	return display_state.move_range()

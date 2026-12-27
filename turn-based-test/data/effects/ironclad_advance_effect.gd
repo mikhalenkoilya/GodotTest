@@ -234,7 +234,7 @@ func _arm_expiry(owner: Actor, turn_manager: Node) -> void:
 			remove_buff(owner, turn_manager)  # also disconnects this Callable
 			var c_ui = turn_manager.get("combat_ui")
 			if c_ui and c_ui.has_method("update_player_stats"):
-				c_ui.update_player_stats(owner)
+				c_ui.update_player_stats(owner.display_state)
 
 	owner._ironclad_expiry_callable = callable
 	turn_manager.turn_changed.connect(callable, CONNECT_ONE_SHOT)

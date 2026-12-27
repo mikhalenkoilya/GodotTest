@@ -34,6 +34,52 @@ func after_each():
 # ==============================================================================
 # TEST 1: Armor Depletion Logic (GDD Page 1)
 # ==============================================================================
+func test_lethal_damage_without_sprite_emits_death_once():
+	assert_null(actor.sprite)
+	watch_signals(actor)
+	await actor.take_damage(50, 0.0, StatusEffect.new())
+	await actor.take_damage(1)
+	assert_true(actor.is_dead)
+	assert_eq(actor.current_health, 0)
+	assert_true(actor.active_statuses.is_empty())
+	assert_signal_emit_count(actor, "died", 1)
+
+func test_ai_damage_matches_multiple_hits_and_caps_overkill():
+	for hits in [2, 4]:
+		var battle := BattleState.new()
+		var source := UnitState.new()
+		source.id = 1
+		source.is_friendly = true
+		source.health = 30
+		source.class_data = ClassData.new()
+		source.class_data.attack_damage = 15
+		var effect := DamageEffect.new()
+		effect.hit_count = hits
+		effect.armor_bypass_percent = 0.25
+		var skill := SkillData.new()
+		skill.effects.append(effect)
+		source.class_data.skills.append(skill)
+		var victim := actor.display_state.clone()
+		victim.is_friendly = false
+		victim.id = 2
+		victim.cell = Vector2i.RIGHT
+		battle.units[1] = source
+		battle.units[2] = victim
+		battle.current_unit_id = 1
+		var plan := EnemyAI.new().plan_turn(battle)
+		for action in plan.actions:
+			BattleRules.apply(battle, action)
+		for i in range(hits):
+			await actor.take_damage(15, 0.25)
+		assert_eq(victim.armor, actor.current_armor)
+		assert_eq(victim.health, actor.current_health)
+		assert_eq(victim.is_dead, actor.is_dead)
+		if hits == 2:
+			assert_eq(actor.current_health, 20)
+			actor.current_health = 30
+			actor.current_armor = 20
+			actor.armor_base = 20
+
 func test_armor_depletion_no_bypass():
 	assert_eq(actor.current_armor, 20, "Initial armor should be 20")
 	assert_eq(actor.current_health, 30, "Initial HP should be 30")
@@ -192,8 +238,8 @@ func test_thraex_sica_cut_integration():
 	for effect in sica_skill.effects:
 		effect.execute(attacker, actor, sica_skill, actor)
 	
-	assert_true(actor.current_armor <= 3, "Armor should be heavily stripped")
-	assert_true(actor.current_health < 30, "HP should take bypass damage")
+	assert_eq(actor.current_armor, 15, "5 of the 19 damage hits armor")
+	assert_eq(actor.current_health, 16, "75% of 19 rounds down to 14 bypass damage")
 	assert_true(actor.is_rooted == false, "Sica Cut should NOT root")
 	
 	attacker.free()
@@ -262,7 +308,7 @@ func test_secutor_hamstring_integration():
 	for effect in hamstring_skill.effects:
 		effect.execute(attacker, actor, hamstring_skill, actor)
 	
-	assert_eq(actor.current_armor, 8, "Armor should be reduced by 1.0x ATK (12)")
+	assert_eq(actor.current_armor, 6, "Hamstring deals 1.2 × 12, rounded down")
 	assert_eq(actor.current_health, 30, "HP should remain full (no bypass)")
 	
 	assert_true(actor.has_status("Slow"), "Target MUST have Slow applied")
@@ -271,7 +317,7 @@ func test_secutor_hamstring_integration():
 	for status in actor.active_statuses:
 		if status.status_name == "Slow":
 			has_slow = true
-			assert_eq(status.duration, 1, "Slow duration should be 1 turn")
+			assert_eq(status.duration, 2, "Hamstring slows for two turns")
 	assert_true(has_slow, "Target must have 'Slow' status effect applied with correct duration")
 	
 	attacker.free()
@@ -281,8 +327,6 @@ func test_secutor_hamstring_integration():
 # ==============================================================================
 func test_dimachaerus_flurry_integration():
 	var flurry_skill = load("res://data/skills/flurry.tres") as SkillData
-	if flurry_skill == null:
-		flurry_skill = load("res://data/skills/flurry.tres") as SkillData
 		
 	assert_not_null(flurry_skill, "Flurry.tres must exist in data/skills/")
 	
@@ -301,7 +345,7 @@ func test_dimachaerus_flurry_integration():
 	actor.current_armor = 20
 	
 	for effect in flurry_skill.effects:
-		effect.execute(attacker, actor, flurry_skill, actor)
+		await effect.execute(attacker, actor, flurry_skill, actor)
 	
 	# 3 удара по 7 урона = 21 общий урон. Броня (20) поглощает 20, 1 урон проходит в HP.
 	assert_eq(actor.current_armor, 0, "Armor should be depleted to 0 after 3 hits")

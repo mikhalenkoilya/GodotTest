@@ -1,0 +1,277 @@
+class_name BattleRules
+extends RefCounted
+
+const DamageCalculator = preload("res://Scripts/damage_calculator.gd")
+const SLOW = preload("res://data/effects/slow_status.tres")
+const Type = BattleEvent.Type
+const Kind = BattleAction.Type
+const Modifier = IroncladAdvanceEffect.StatModifier
+
+var state: BattleState
+var events: Array[BattleEvent] = []
+
+func _init(battle: BattleState) -> void:
+	state = battle
+
+static func start(battle: BattleState) -> Array[BattleEvent]:
+	var output: Array[BattleEvent] = []
+	if battle.current_unit_id == 0 and battle.result == BattleState.Result.ONGOING:
+		BattleTurns.begin(battle, output)
+	return output
+
+static func begin_attack(battle: BattleState) -> void:
+	battle.current_phase = BattleState.Phase.ATTACK
+
+## Returning to the starting cell preserves spent reactions and damage.
+static func cancel_move(battle: BattleState) -> void:
+	if battle.current_phase != BattleState.Phase.ATTACK or not battle.current_unit_id:
+		return
+	battle.units[battle.current_unit_id].cell = battle.turn_start_cell
+	battle.current_phase = BattleState.Phase.MOVE
+
+## Invalid actions produce no events and leave the input untouched.
+static func apply(battle: BattleState, action: BattleAction) -> Array[BattleEvent]:
+	var resolver := BattleRules.new(battle)
+	if resolver.is_legal(action):
+		if resolver.resolve(action):
+			BattleTurns.finish(battle, resolver.events)
+	return resolver.events
+
+func is_legal(action: BattleAction) -> bool:
+	if not action or action.actor_id != state.current_unit_id or state.result != BattleState.Result.ONGOING:
+		return false
+	var actor: UnitState = state.units.get(action.actor_id)
+	if not actor or actor.is_dead:
+		return false
+	if action.type == Kind.END_TURN:
+		return true
+	if actor.is_stunned or not state.contains(actor.cell):
+		return false
+	if action.type == Kind.MOVE:
+		return state.current_phase == BattleState.Phase.MOVE and action.destination in BattleGrid.reachable(state, actor.cell, actor.move_range())
+	var target: UnitState = state.units.get(action.target_id)
+	var enemy := target != null and not target.is_dead and state.contains(target.cell) and target.is_friendly != actor.is_friendly
+	if action.type == Kind.ATTACK:
+		return enemy and not actor.is_disarmed and (not actor.taunt_source_id or actor.taunt_source_id == target.id) and BattleGrid.covers(actor, target.cell)
+	var skill := action.skill
+	if action.type != Kind.USE_SKILL or not skill or not actor.class_data or skill not in actor.class_data.skills:
+		return false
+	if not actor.can_use_skill(skill):
+		return false
+	if skill.effects.is_empty():
+		return false
+	var advance := false
+	for effect in skill.effects:
+		if effect is IroncladAdvanceEffect:
+			advance = true
+			# Holding position is an explicit no-destination cast, never a self-tile move.
+			if actor.is_rooted:
+				return false
+			if action.destination != BattleAction.NO_CELL and action.destination not in BattleGrid.advance_cells(state, actor, effect):
+				return false
+		elif effect is OverwatchEffect:
+			if not skill.attack_pattern:
+				return false
+		elif effect is SelfBuffEffect or effect is ModifyBasicAttackEffect:
+			continue
+		elif not skill.requires_target or not _supports_target(effect):
+			return false
+	if not advance and action.destination != BattleAction.NO_CELL:
+		return false
+	if not skill.requires_target:
+		return action.target_id == 0
+	return enemy and BattleGrid.covers(actor, target.cell, skill)
+
+func _supports_target(effect: SkillEffect) -> bool:
+	return (effect is DamageEffect or effect is DisarmEffect or effect is DamageAndSlowEffect
+		or effect is ThrustAndStanceEffect or effect is ShieldBashEffect or effect is TauntEffect
+		or effect is HookEffect or effect is PullEffect or effect is KnockbackEffect)
+
+## Resolve a validated action. Return whether the turn must advance.
+func resolve(action: BattleAction) -> bool:
+	var actor := state.units[action.actor_id]
+	var target: UnitState = state.units.get(action.target_id)
+	match action.type:
+		Kind.END_TURN:
+			return true
+		Kind.MOVE:
+			_move(actor, action.destination)
+			begin_attack(state)
+			return actor.is_dead
+		Kind.ATTACK:
+			events.append(BattleEvent.new(Type.ATTACK, actor.id, target.id))
+			_hit(actor, target, actor.attack_damage())
+			return true
+		Kind.USE_SKILL:
+			var skill := action.skill
+			events.append(BattleEvent.new(Type.SKILL, actor.id, action.target_id, action.destination, skill.display_name))
+			for effect in skill.effects:
+				if actor.is_dead:
+					return true
+				_effect(actor, target, action, effect)
+			if not actor.is_dead and skill.cooldown > 0:
+				actor.cooldowns[skill.display_name] = skill.cooldown
+				actor.skills_used_this_turn.append(skill.display_name)
+			begin_attack(state)
+			return actor.is_dead or skill.ends_attack_phase or (target != null and target.is_dead and _team_defeated(target.is_friendly))
+	return false
+
+func _team_defeated(friendly: bool) -> bool:
+	for unit: UnitState in state.units.values():
+		if unit.is_friendly == friendly and not unit.is_dead:
+			return false
+	return true
+
+func _hit(source: UnitState, target: UnitState, raw: int, bypass := 0.0, status: StatusEffect = null) -> void:
+	if target.is_dead:
+		return
+	var amount := int(raw * (1.0 - target.damage_reduction))
+	var hit := DamageCalculator.calculate(amount, target.armor, bypass)
+	target.armor -= hit.absorbed
+	var temporary := mini(target.temp_armor, hit.absorbed)
+	target.temp_armor -= temporary
+	target.armor_base = maxi(0, target.armor_base - (hit.absorbed - temporary))
+	target.health = maxi(0, target.health - hit.hp_damage)
+	var event := BattleEvent.new(Type.DAMAGE, source.id, target.id)
+	event.absorbed = hit.absorbed
+	event.hp_damage = hit.hp_damage
+	event.bypass = hit.bypass
+	event.health_after = target.health
+	event.armor_after = target.armor
+	events.append(event)
+	if target.health > 0:
+		_status(source, target, status)
+		return
+	target.is_dead = true
+	state.turn_queue.erase(target.id)
+	for watcher in state.overwatch_watchers.duplicate():
+		if watcher.unit_id == target.id:
+			state.overwatch_watchers.erase(watcher)
+	for unit: UnitState in state.units.values():
+		if unit.taunt_source_id == target.id:
+			unit.taunt_source_id = 0
+	events.append(BattleEvent.new(Type.DEATH, target.id))
+
+func _status(source: UnitState, target: UnitState, status: StatusEffect) -> void:
+	if not status or target.is_dead:
+		return
+	for existing in target.statuses.duplicate():
+		if existing.status_name == status.status_name:
+			target.statuses.erase(existing)
+	target.statuses.append(status.duplicate())
+	target.refresh_flags()
+	if status.type == StatusEffect.Type.TAUNTED:
+		target.taunt_source_id = source.id
+	events.append(BattleEvent.new(Type.STATUS, source.id, target.id, target.cell, status.status_name))
+
+func _move(unit: UnitState, dest: Vector2i) -> void:
+	if not state.contains(dest):
+		return
+	events.append(BattleEvent.new(Type.MOVEMENT_STARTED, unit.id, 0, dest))
+	for watcher in state.overwatch_watchers.duplicate():
+		var shooter: UnitState = state.units.get(watcher.unit_id)
+		if not shooter or shooter.is_dead or shooter.is_friendly == unit.is_friendly:
+			continue
+		if not watcher.skill.attack_pattern or dest - shooter.cell not in watcher.skill.attack_pattern.relative_cells:
+			continue
+		var shot := watcher.effect as OverwatchEffect
+		state.overwatch_watchers.erase(watcher)
+		events.append(BattleEvent.new(Type.OVERWATCH, shooter.id, unit.id))
+		_hit(shooter, unit, int(shooter.attack_damage() * shot.damage_multiplier), shot.armor_bypass_percent)
+		if unit.is_dead:
+			events.append(BattleEvent.new(Type.MOVEMENT_CANCELLED, unit.id, 0, dest))
+			return
+	unit.cell = dest
+	events.append(BattleEvent.new(Type.MOVED, unit.id, 0, dest))
+
+func _effect(actor: UnitState, target: UnitState, action: BattleAction, effect: SkillEffect) -> void:
+	var base := actor.class_data.attack_damage
+	if effect is OverwatchEffect:
+		state.overwatch_watchers.append(BattleState.OverwatchState.new(actor.id, action.skill, effect))
+	elif effect is IroncladAdvanceEffect:
+		if action.destination != BattleAction.NO_CELL:
+			_move(actor, action.destination)
+		if actor.is_dead:
+			return
+		for old in actor.modifiers.duplicate():
+			if old.source_name == IroncladAdvanceEffect.BUFF_NAME:
+				actor.modifiers.erase(old)
+		var buff := Modifier.new()
+		buff.source_name = IroncladAdvanceEffect.BUFF_NAME
+		buff.value = effect.armor_bonus
+		actor.modifiers.append(buff)
+		actor.rebuild_armor()
+	elif effect is SelfBuffEffect:
+		actor.temp_armor += effect.grants_temp_armor
+		actor.armor += effect.grants_temp_armor
+		if effect.damage_reduction_percent > 0:
+			actor.damage_reduction = effect.damage_reduction_percent
+	elif effect is ModifyBasicAttackEffect:
+		actor.pattern_override = effect.new_pattern
+		actor.override_turns_remaining = effect.duration_turns
+	elif not target or target.is_dead:
+		return
+	elif effect is ThrustAndStanceEffect:
+		var step := BattleGrid.direction(target.cell - actor.cell)
+		for i in range(1, action.skill.cast_range + 1):
+			var cell := actor.cell + step * i
+			if not state.contains(cell):
+				break
+			var other := BattleGrid.unit_at(state, cell)
+			if other and other.is_friendly != actor.is_friendly:
+				_hit(actor, other, int(actor.attack_damage() * effect.damage_multiplier), effect.armor_bypass_percent)
+		actor.pattern_override = effect.stance_pattern
+		actor.override_turns_remaining = effect.stance_duration_turns
+		actor.temp_attack_bonus = effect.stance_attack_bonus
+		actor.attack_bonus_turns_remaining = effect.stance_duration_turns
+	else:
+		if effect is DamageEffect:
+			for i in effect.hit_count:
+				_hit(actor, target, int(base * effect.damage_multiplier), effect.armor_bypass_percent, effect.applies_status)
+				if target.is_dead:
+					break
+		elif effect is DisarmEffect:
+			if effect.damage_multiplier > 0:
+				_hit(actor, target, int(base * effect.damage_multiplier), effect.armor_bypass_percent)
+			_status(actor, target, effect.applies_status)
+		elif effect is DamageAndSlowEffect:
+			var slow := SLOW.duplicate() as StatusEffect
+			slow.duration = effect.slow_duration
+			_hit(actor, target, int(base * effect.damage_multiplier), 0.0, slow)
+		else:
+			_displace(actor, target, effect)
+		return
+	events.append(BattleEvent.new(Type.BUFF, actor.id, 0, actor.cell, action.skill.display_name))
+
+func _displace(actor: UnitState, target: UnitState, effect: SkillEffect) -> void:
+	var base := actor.class_data.attack_damage
+	if effect is HookEffect and effect.damage_multiplier > 0:
+		_hit(actor, target, int(base * effect.damage_multiplier), 0.0, effect.applies_status)
+	elif effect is ShieldBashEffect:
+		_hit(actor, target, int(actor.attack_damage() * effect.damage_multiplier), effect.armor_bypass_percent)
+	if target.is_dead or (target.class_data and target.class_data.immune_to_forced_movement):
+		return
+	if effect is TauntEffect:
+		_status(actor, target, effect.taunt_status)
+	elif effect is HookEffect or effect is PullEffect:
+		var best := BattleAction.NO_CELL
+		var distance := 999999
+		for step: Vector2i in BattleGrid.DIRECTIONS:
+			var candidate := actor.cell + step
+			var d := BattleGrid.distance(candidate - target.cell)
+			if d < distance and BattleGrid.open(state, candidate):
+				best = candidate
+				distance = d
+		if best != BattleAction.NO_CELL:
+			_move(target, best)
+	elif effect is ShieldBashEffect or effect is KnockbackEffect:
+		var steps: int = effect.knockback_distance if effect is ShieldBashEffect else effect.distance
+		var step := BattleGrid.direction(target.cell - actor.cell)
+		for i in range(1, steps + 1):
+			if not BattleGrid.open(state, target.cell + step * i):
+				if effect is KnockbackEffect:
+					if effect.collision_damage_multiplier > 0:
+						_hit(actor, target, int(base * effect.collision_damage_multiplier))
+					_status(actor, target, effect.collision_status)
+				return
+		_move(target, target.cell + step * steps)

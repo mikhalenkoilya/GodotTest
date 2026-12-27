@@ -31,8 +31,8 @@ class MockTurnManager:
 	func _is_cell_occupied(cell: Vector2i) -> bool:
 		return cell in occupied_cells
 
-	func _get_tile_cost(_cell: Vector2i) -> int:
-		return 1
+	func _get_tile_cost(cell: Vector2i) -> int:
+		return 1 if (tile_map as MockTileMapLayer).cells.has(cell) else 9999
 
 	func _try_move_actor_direct(_actor: Actor, _cell: Vector2i) -> bool:
 		moved_direct = true

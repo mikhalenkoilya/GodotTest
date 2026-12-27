@@ -24,7 +24,7 @@ const C_DMG := Color(1.00, 0.64, 0.22)   # damage multiplier
 const C_BYPASS := Color(0.96, 0.46, 0.44) # armor bypass %
 const C_BUFF := Color(0.58, 0.84, 0.48)   # +Armor / +ATK
 
-var _host: Node = null
+var _unit: UnitState
 var _panel: PanelContainer
 var _content: VBoxContainer
 var _timer: Timer
@@ -44,7 +44,6 @@ static func install(host: Node) -> SkillTooltip:
 
 func _ready() -> void:
 	layer = 100
-	_host = get_parent()
 	_re = RegEx.new()
 	_re.compile("(\\d+(?:\\.\\d+)?x)|(\\d+%)|(\\+\\d+\\s*(?:Armor|ATK|Move|Initiative))")
 	_build_shell()
@@ -55,12 +54,11 @@ func _ready() -> void:
 	_timer.timeout.connect(_on_delay_timeout)
 	add_child(_timer)
 
-	get_tree().node_added.connect(_on_node_added)
-	var tm := get_tree().get_first_node_in_group("turn_manager")
-	if tm and tm.has_signal("turn_changed"):
-		tm.turn_changed.connect(_on_turn_changed)
-	_wire_existing(_host)
-
+func set_unit(unit: UnitState) -> void:
+	_unit = unit
+	_hover_btn = null
+	_timer.stop()
+	_hide()
 
 func _build_shell() -> void:
 	_panel = PanelContainer.new()
@@ -89,27 +87,7 @@ func _build_shell() -> void:
 
 # --- wiring -----------------------------------------------------------------
 
-func _wire_existing(node: Node) -> void:
-	if node is Button:
-		_wire_button(node as Button)
-	for c in node.get_children():
-		_wire_existing(c)
-
-
-func _on_node_added(node: Node) -> void:
-	if node is Button and _host != null and _host.is_ancestor_of(node):
-		_wire_button.call_deferred(node as Button)
-
-
-func _on_turn_changed(_is_player_turn: bool) -> void:
-	_hide()
-	_wire_existing.call_deferred(_host)
-
-
-func _wire_button(btn: Button) -> void:
-	if not is_instance_valid(btn) or btn.has_meta("stt_wired"):
-		return
-	btn.set_meta("stt_wired", true)
+func wire_button(btn: Button) -> void:
 	btn.mouse_entered.connect(_on_enter.bind(btn))
 	btn.mouse_exited.connect(_on_exit.bind(btn))
 
@@ -163,36 +141,7 @@ func _resolve(btn: Button) -> Dictionary:
 	if btn.has_meta("basic_attack"):
 		return {"skill": null, "basic": true}
 
-	# Fallback: поиск по тексту (для старых кнопок)
-	var text := btn.text.strip_edges()
-	var lookup := _skill_lookup()
-	for skill_name in lookup:
-		if text == skill_name or text.ends_with(skill_name):
-			return {"skill": lookup[skill_name], "basic": false}
-	var low := text.to_lower()
-	if "attack" in low or "атак" in low or "удар" in low:
-		return {"skill": null, "basic": true}
 	return {}
-
-
-func _skill_lookup() -> Dictionary:
-	var out: Dictionary = {}
-	var tm := get_tree().get_first_node_in_group("turn_manager")
-	if tm == null:
-		return out
-	var pools: Array = []
-	if tm.get("friendly_actors") != null:
-		pools.append(tm.get("friendly_actors"))
-	if tm.get("enemy_actors") != null:
-		pools.append(tm.get("enemy_actors"))
-	for pool in pools:
-		for a in pool:
-			if is_instance_valid(a) and a.class_data != null:
-				for s in a.class_data.skills:
-					if s != null:
-						out[s.display_name] = s
-	return out
-
 
 # --- card content -----------------------------------------------------------
 
@@ -358,11 +307,7 @@ func _range_text(skill: SkillData, is_basic: bool) -> String:
 
 
 func _basic_range() -> int:
-	var tm := get_tree().get_first_node_in_group("turn_manager")
-	if tm == null or tm.get("current_actor") == null:
-		return 1
-	var a = tm.get("current_actor")
-	var pattern = a.current_basic_attack_pattern
+	var pattern := _unit.basic_pattern() if _unit else null
 	if pattern == null:
 		return 1
 	var m := 0

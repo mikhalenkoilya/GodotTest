@@ -1,0 +1,52 @@
+class_name BattlePlayback
+extends RefCounted
+
+## Events animate detached display values. This layer never resolves a hit,
+## moves a rules unit, advances the turn, or removes a combatant.
+const Type = BattleEvent.Type
+
+static func play(map: TileMapLayer, ui: Node, actors: Dictionary[int, Actor],
+		events: Array[BattleEvent]) -> void:
+	var presented := false
+	for event in events:
+		var actor: Actor = actors.get(event.actor_id)
+		var target: Actor = actors.get(event.target_id)
+		match event.type:
+			Type.ATTACK, Type.SKILL, Type.OVERWATCH:
+				if target and ui:
+					ui.present_attack(actor.display_state, target.display_state)
+					presented = true
+				if event.type != Type.SKILL:
+					await actor.perform_attack(target)
+			Type.MOVEMENT_STARTED:
+				actor.movement_started.emit(actor, map.to_global(map.map_to_local(event.cell)))
+			Type.MOVED:
+				await actor.present_move(map.to_global(map.map_to_local(event.cell)))
+				actor.display_state.cell = event.cell
+			Type.DAMAGE:
+				target.display_state.health = event.health_after
+				target.display_state.armor = event.armor_after
+				if ui:
+					ui.refresh_cards()
+				await target.present_hit(event.absorbed, event.hp_damage, event.bypass)
+			Type.DEATH:
+				actor.display_state.is_dead = true
+				await actor.present_death()
+			Type.STATUS:
+				StatusPopup.spawn(map.get_tree(), target.global_position, event.name)
+			Type.BUFF:
+				StatusPopup.spawn(map.get_tree(), actor.global_position, event.name)
+	if presented:
+		await map.get_tree().create_timer(0.45).timeout
+		await ui.dismiss_attack_presentation()
+
+## Also used on spawn and when playback is skipped. Keep the same display
+## objects so cards and floating bars remain bound across successive actions.
+static func sync(map: TileMapLayer, actors: Dictionary[int, Actor], state: BattleState) -> void:
+	for id in actors:
+		var unit := state.units[id]
+		var actor := actors[id]
+		unit.copy_into(actor.display_state)
+		actor.global_position = map.to_global(map.map_to_local(unit.cell))
+		actor.taunt_source = actors.get(unit.taunt_source_id)
+		actor.visible = not unit.is_dead

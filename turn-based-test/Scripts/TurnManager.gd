@@ -1,10 +1,7 @@
 @tool
 extends Node2D
 
-# ==============================================================================
-# MERGED VERSION: queue-hover UI (from 7b88afa) + Overwatch / Ironclad move-style
-# targeting / cooldown gate / turn_manager group (restored from 538d767).
-# ==============================================================================
+const AIConfigResource = preload("res://Scripts/ai_config.gd")
 
 # MARK: - Signals
 signal turn_changed(is_player_turn: bool)
@@ -13,19 +10,26 @@ signal turn_queue_changed
 
 @export_group("AI Settings")
 ## Used for allied turns when AI player is enabled.
-@export var player_ai_config: AIConfig
+@export var player_ai_config: AIConfigResource
 ## Used for enemy turns in both game modes.
-@export var enemy_ai_config: AIConfig
+@export var enemy_ai_config: AIConfigResource
 @export_group("")
 
 # MARK: - Node References
 var tile_map: TileMapLayer = null
+var arena_bounds := BattleState.DEFAULT_ARENA
 var grid_layer: TileMapLayer = null
 var combat_ui: Node = null
 
 # MARK: - Actor Management
 var friendly_actors: Array[Actor] = []
 var enemy_actors: Array[Actor] = []
+var _next_unit_id := 1
+var battle_state: BattleState
+var playback_enabled := true
+var _turn_serial := 0
+var _planner: Thread
+var round_number := 0
 
 # MARK: - Initiative & Turn Queue
 var turn_queue: Array[Actor] = []
@@ -44,8 +48,8 @@ var queue_hover_cell: Vector2i = Vector2i(-1, -1)
 const QUEUE_HOVER_ATLAS = Vector2i(0, 1)
 
 # MARK: - Phase State
-enum Phase { MOVE, ATTACK }
-var current_phase: Phase = Phase.MOVE
+const Phase = BattleState.Phase
+var current_phase: BattleState.Phase = Phase.MOVE
 var is_processing_move: bool = false
 
 # MARK: - UI & Cursors
@@ -62,22 +66,28 @@ func _ready() -> void:
 	add_to_group("turn_manager")  # RESTORED: Actor.move_to / die / Ironclad cleanup find us via this group
 
 	tile_map = get_parent() as TileMapLayer
+	# Terrain is sparse. The painted floor defines the playable rectangle.
+	var floor_layer := tile_map.get_node_or_null("BackGroundLayer") as TileMapLayer
+	if floor_layer and floor_layer.get_used_rect().has_area():
+		arena_bounds = floor_layer.get_used_rect()
 	grid_layer = tile_map.get_node_or_null("GridLayer") as TileMapLayer
-	combat_ui = get_tree().root.find_child("CombatUI", true, false)
-
+	combat_ui = get_node_or_null("../../CombatUI")
 	if combat_ui:
-		if combat_ui.has_signal("basic_attack_selected"):
-			combat_ui.basic_attack_selected.connect(_on_basic_attack_selected)
-		if combat_ui.has_signal("skill_selected"):
-			combat_ui.skill_selected.connect(_on_skill_selected)
-		if combat_ui.has_method("bind_turn_manager"):
-			combat_ui.bind_turn_manager(self)
+		combat_ui.basic_attack_selected.connect(_on_basic_attack_selected)
+		combat_ui.skill_selected.connect(_on_skill_selected)
+		combat_ui.end_turn_requested.connect(request_end_turn)
+		combat_ui.queue_hovered.connect(highlight_actor_from_queue)
+		combat_ui.queue_exited.connect(_clear_queue_highlight)
 
 	for child in get_children():
 		if child is Actor:
 			register_actor(child)
 
 func register_actor(actor: Actor) -> void:
+	if actor in friendly_actors or actor in enemy_actors:
+		return
+	actor.battle_id = _next_unit_id
+	_next_unit_id += 1
 	if actor.is_friendly:
 		friendly_actors.append(actor)
 	else:
@@ -95,105 +105,188 @@ func _on_actor_died(actor: Actor) -> void:
 	enemy_actors.erase(actor)
 	turn_queue.erase(actor)
 
-	if current_actor == actor:
-		_advance_turn()
-
 	actor.queue_free()
-	_check_win_conditions()
-	turn_queue_changed.emit()
+	# Live actions advance only after all events have played.
+	if not battle_state:
+		_check_win_conditions()
+		turn_queue_changed.emit()
+
+func _join_planner() -> void:
+	if _planner and _planner.is_started():
+		_planner.wait_to_finish()
+	_planner = null
+
+func _exit_tree() -> void:
+	_turn_serial += 1
+	_join_planner()
+
+func reset_battle() -> void:
+	_join_planner()
+	battle_state = null
+	_turn_serial += 1
+	_next_unit_id = 1
+	round_number = 0
+	_clear_queue_highlight()
+	_clear_turn_selection()
+	friendly_actors.clear()
+	enemy_actors.clear()
+	turn_queue.clear()
+	overwatch_watchers.clear()
+	actor_start_global_pos = Vector2.ZERO
+	is_processing_move = false
+	set_process_unhandled_input(true)
+
+## Capture between actions, while actor positions are snapped to the grid.
+func capture_battle_state() -> BattleState:
+	if battle_state:
+		return battle_state.clone()
+	var costs: Dictionary[Vector2i, int] = {}
+	if tile_map:
+		for cell in tile_map.get_used_cells():
+			costs[cell] = _get_tile_cost(cell)
+	var state := BattleState.new(costs, arena_bounds)
+	state.round_number = round_number
+	state.current_phase = current_phase
+	var roster := friendly_actors + enemy_actors
+	for actor in roster:
+		if is_instance_valid(actor) and not actor.is_dead:
+			var unit := actor.display_state.clone()
+			unit.cell = tile_map.local_to_map(tile_map.to_local(actor.global_position))
+			unit.taunt_source_id = BattleState.NO_UNIT
+			if is_instance_valid(actor.taunt_source) and actor.taunt_source in roster and not actor.taunt_source.is_dead:
+				unit.taunt_source_id = actor.taunt_source.battle_id
+			state.units[unit.id] = unit
+	if is_instance_valid(current_actor) and state.units.has(current_actor.battle_id):
+		state.current_unit_id = current_actor.battle_id
+		state.turn_start_cell = tile_map.local_to_map(tile_map.to_local(actor_start_global_pos))
+	for actor in turn_queue:
+		if is_instance_valid(actor) and state.units.has(actor.battle_id):
+			state.turn_queue.append(actor.battle_id)
+	for entry in overwatch_watchers:
+		var watcher: Actor = entry.actor
+		if is_instance_valid(watcher) and state.units.has(watcher.battle_id) and not entry.fired:
+			state.overwatch_watchers.append(BattleState.OverwatchState.new(watcher.battle_id, entry.skill, entry.effect))
+	return state
 
 func initialize_game() -> void:
 	_snap_all_actors_to_grid()
-	_start_new_round()
+	battle_state = capture_battle_state()
+	BattleRules.start(battle_state)
+	var actors := _actor_lookup()
+	_sync_views(actors, battle_state)
+	_show_turn(actors)
 
 func start_battle() -> void:
 	initialize_game()
 
-# MARK: - Initiative & Round Management
-func _start_new_round() -> void:
-	_build_turn_queue()
-	_advance_turn()
+func _actor_lookup() -> Dictionary[int, Actor]:
+	var lookup: Dictionary[int, Actor] = {}
+	for actor in friendly_actors + enemy_actors:
+		lookup[actor.battle_id] = actor
+	return lookup
 
-func _build_turn_queue() -> void:
-	turn_queue.clear()
-	var all_actors: Array[Actor] = []
+func _sync_views(actors: Dictionary[int, Actor], state: BattleState) -> void:
+	BattlePlayback.sync(tile_map, actors, state)
+	# Legacy standalone effects use actor references instead of battle IDs.
+	overwatch_watchers.clear()
+	for watcher in state.overwatch_watchers:
+		overwatch_watchers.append({"actor": actors[watcher.unit_id], "skill": watcher.skill,
+			"effect": watcher.effect, "fired": false})
+	for id in actors:
+		if state.units[id].is_dead:
+			actors[id].died.emit(actors[id])
+	if combat_ui:
+		combat_ui.refresh_cards()
 
-	for a in friendly_actors + enemy_actors:
-		if is_instance_valid(a) and not a.is_dead:
-			all_actors.append(a)
-
-	all_actors.sort_custom(func(a, b):
-		var init_a = _get_actor_initiative(a)
-		var init_b = _get_actor_initiative(b)
-		return init_a > init_b
-	)
-
-	turn_queue = all_actors
-	if is_inside_tree():
-		print("🔄 Новый раунд! Очередь хода: ", turn_queue.map(func(a): return a.name))
-		turn_queue_changed.emit()
+func _submit(action: BattleAction) -> bool:
+	if is_processing_move:
+		return false
+	var actors := _actor_lookup()
+	var state := battle_state
+	var events: Array[BattleEvent] = []
+	if state:
+		events = BattleRules.apply(state, action)
+	else:
+		# Standalone encounters without an initiative loop own their turn ticks.
+		state = capture_battle_state()
+		state.current_unit_id = action.actor_id
+		var resolver := BattleRules.new(state)
+		if resolver.is_legal(action):
+			resolver.resolve(action)
+			events = resolver.events
+	if events.is_empty():
+		return false
+	is_processing_move = true
+	var serial := _turn_serial
+	if playback_enabled:
+		await BattlePlayback.play(tile_map, combat_ui, actors, events)
+	if serial != _turn_serial:
+		return false
+	_sync_views(actors, state)
+	is_processing_move = false
+	if battle_state:
+		if events.back().type in [BattleEvent.Type.TURN_STARTED, BattleEvent.Type.GAME_OVER]:
+			_show_turn(actors)
+		elif _is_human_turn():
+			_switch_to_attack_phase()
+	return true
 
 func _get_actor_initiative(actor: Actor) -> int:
 	return actor.class_data.initiative if actor.class_data else 0
 
-func _advance_turn() -> void:
+func _clear_turn_selection() -> void:
 	_clear_highlight()
 	current_actor = null
 	current_phase = Phase.MOVE
 	selected_skill = null
 	Input.set_custom_mouse_cursor(CURSOR_DEFAULT, Input.CURSOR_ARROW, CURSOR_HOTSPOT)
 
-	if friendly_actors.is_empty() or enemy_actors.is_empty():
+func _show_turn(actors: Dictionary[int, Actor]) -> void:
+	_turn_serial += 1
+	var serial := _turn_serial
+	_clear_queue_highlight()
+	_clear_turn_selection()
+	round_number = battle_state.round_number
+	turn_queue.clear()
+	for id in battle_state.turn_queue:
+		turn_queue.append(actors[id])
+	var entries: Array[UnitState] = []
+	if battle_state.result != BattleState.Result.ONGOING:
+		if combat_ui:
+			combat_ui.show_turn(entries, false)
+		turn_queue_changed.emit()
+		game_over.emit(battle_state.result == BattleState.Result.FRIENDLY_WIN)
 		return
-	if turn_queue.is_empty():
-		_start_new_round()
-		return
-
-	current_actor = turn_queue.pop_front()
-	if not is_instance_valid(current_actor) or current_actor.is_dead:
-		_advance_turn()
-		return
-
-	_expire_overwatch_for(current_actor)  # RESTORED: стойка живёт до начала следующего хода наблюдателя
-
-	# 🔄 Reset turn state (ticks down buffs, restores counter attacks, etc.)
-	if current_actor.has_method("reset_turn_state"):
-		current_actor.reset_turn_state()
+	current_actor = actors[battle_state.current_unit_id]
 
 	actor_start_global_pos = current_actor.global_position
+	if combat_ui:
+		entries.append(current_actor.display_state)
+		for actor in turn_queue:
+			entries.append(actor.display_state)
+		combat_ui.show_turn(entries, _is_human_turn())
 	turn_queue_changed.emit()
 
 	if _is_human_turn():
 		print("⚔️ Ваш ход: %s (Init: %d)" % [current_actor.name, _get_actor_initiative(current_actor)])
 		turn_changed.emit(true)
-		if combat_ui and combat_ui.has_method("update_phase_indicator"):
-			combat_ui.update_phase_indicator()
-
-		if combat_ui:
-			combat_ui.update_player_stats(current_actor)
-
 		if not _can_actor_act(current_actor):
 			print("⚠️ %s оглушен, ход пропущен." % current_actor.name)
 			await get_tree().create_timer(0.5).timeout
-			_complete_actor_turn()
+			if serial == _turn_serial:
+				_complete_actor_turn()
 		else:
 			_highlight_available_moves(current_actor)
 	else:
 		var acting_unit := current_actor
 		print("🤖 AI: %s (Init: %d)" % [acting_unit.name, _get_actor_initiative(acting_unit)])
 		turn_changed.emit(false)
-		if combat_ui and combat_ui.has_method("show_ai_turn"):
-			combat_ui.show_ai_turn(acting_unit)
-		await get_tree().create_timer(0.4).timeout
-		if not is_instance_valid(acting_unit) or current_actor != acting_unit:
-			return
-		await _execute_ai_turn(acting_unit)
-		# A lethal reaction already advances the queue in _on_actor_died.
-		if is_instance_valid(acting_unit) and current_actor == acting_unit:
+		await _execute_ai_turn(serial)
+		if serial == _turn_serial:
 			_complete_actor_turn()
 
 func _is_human_turn() -> bool:
-	return is_instance_valid(current_actor) and current_actor.is_friendly and not SquadManager.ai_player
+	return not is_processing_move and is_instance_valid(current_actor) and current_actor.is_friendly and not SquadManager.ai_player
 
 func request_end_turn() -> void:
 	if _is_human_turn() and not is_processing_move:
@@ -234,110 +327,67 @@ func _unhandled_input(event: InputEvent) -> void:
 			_handle_left_click(target_cell)
 
 # MARK: - GDD Status Effect Checks
+func _unit_for(actor: Actor) -> UnitState:
+	return battle_state.units[actor.battle_id] if battle_state else actor.display_state
+
 func _can_actor_move(actor: Actor) -> bool:
-	if actor.has_method("can_move"):
-		return actor.can_move()
-	return not (actor.is_stunned or actor.is_rooted)
+	var unit := _unit_for(actor)
+	return not (unit.is_dead or unit.is_stunned or unit.is_rooted)
 
 func _can_actor_attack(actor: Actor) -> bool:
-	if actor.has_method("can_attack"):
-		return actor.can_attack()
-	return not (actor.is_stunned or actor.is_disarmed)
+	var unit := _unit_for(actor)
+	return not (unit.is_dead or unit.is_stunned or unit.is_disarmed)
 
 func _can_actor_act(actor: Actor) -> bool:
 	return _can_actor_move(actor) or _can_actor_attack(actor)
 
 # MARK: - Action Handlers
 func _cancel_current_action() -> void:
-	if _is_human_turn():
-		# RESTORED: drop any pending move-style skill destination so a stale cell
-		# can never leak into the next cast.
-		if selected_skill and selected_skill.has_meta("ironclad_destination"):
-			selected_skill.remove_meta("ironclad_destination")
-
-		if current_phase == Phase.MOVE:
-			_clear_highlight()
-			current_phase = Phase.MOVE
-			Input.set_custom_mouse_cursor(CURSOR_DEFAULT, Input.CURSOR_ARROW, CURSOR_HOTSPOT)
-		elif current_phase == Phase.ATTACK:
-			print("↩️ Отмена хода: возврат %s на исходную позицию" % current_actor.name)
-			current_actor.global_position = actor_start_global_pos
-			_clear_highlight()
-			current_phase = Phase.MOVE
-			Input.set_custom_mouse_cursor(CURSOR_DEFAULT, Input.CURSOR_ARROW, CURSOR_HOTSPOT)
-
-			if _can_actor_move(current_actor):
-				_highlight_available_moves(current_actor)
-
-func _handle_left_click(target_cell: Vector2i) -> void:
 	if not _is_human_turn():
 		return
+	selected_skill = null
+	if current_phase == Phase.ATTACK:
+		# Existing undo behavior keeps any damage and spent reactions.
+		BattleRules.cancel_move(battle_state)
+		_sync_views(_actor_lookup(), battle_state)
+		current_phase = battle_state.current_phase
+		Input.set_custom_mouse_cursor(CURSOR_DEFAULT, Input.CURSOR_ARROW, CURSOR_HOTSPOT)
+		_highlight_available_moves(current_actor)
+		if combat_ui:
+			combat_ui.update_phase_indicator(current_phase)
 
+func _handle_left_click(target_cell: Vector2i) -> void:
+	if not _is_human_turn() or not battle_state.contains(target_cell):
+		return
+	var id := current_actor.battle_id
 	if current_phase == Phase.MOVE:
 		if target_cell in reachable_cells:
-			is_processing_move = true
-			var move_success = await _try_move_actor(current_actor, target_cell)
-			is_processing_move = false
-			_clear_highlight()
-
-			if move_success:
-				_switch_to_attack_phase()
-			else:
-				_highlight_available_moves(current_actor)
-
-	elif current_phase == Phase.ATTACK:
-		if not _can_actor_attack(current_actor):
+			await _submit(BattleAction.move(id, target_cell))
+		return
+	if _selected_skill_is_move_style():
+		if target_cell in highlighted_cells:
+			await _submit(BattleAction.cast(id, selected_skill, 0, target_cell))
+		else:
 			_complete_actor_turn()
-			return
-
-		var is_valid_target = target_cell in highlighted_cells
-
-		# RESTORED — MOVE-STYLE SKILL (Ironclad Advance): destinations are EMPTY
-		# tiles validated with movement rules and shown with the move overlay.
-		# Clicking a highlighted tile executes immediately; clicking elsewhere
-		# just ends the turn (standard "pass" behavior).
-		if _selected_skill_is_move_style():
-			if is_valid_target:
-				is_processing_move = true
-				# Pass the destination via skill metadata (consumed by the effect).
-				selected_skill.set_meta("ironclad_destination", target_cell)
-				await _execute_skill(current_actor, null, selected_skill)
-				current_actor.put_skill_on_cooldown(selected_skill)
-				is_processing_move = false
-				_complete_actor_turn()
-			else:
-				_complete_actor_turn()
-			return
-
-		# RESTORED — Скиллы-стойки (requires_target = false) не требуют врага в
-		# клетке. Stance effects manage their own cooldown (e.g. Overwatch sets
-		# CD 2 on registration, reduced to 1 on expiry via _expire_overwatch_for).
-		if selected_skill and not selected_skill.requires_target:
-			await _execute_skill(current_actor, null, selected_skill)
-			_complete_actor_turn()
-			return
-
-		# KEPT from 7b88afa: generic validity gate — normal attacks can no longer
-		# hit enemies outside the highlighted attack range.
-		if not is_valid_target:
-			return
-
-		var target_enemy = _get_actor_at_cell(target_cell, enemy_actors)
-		if target_enemy:
-			if selected_skill and selected_skill.effects.size() > 0:
-				await _execute_skill(current_actor, target_enemy, selected_skill)
-			else:
-				await _resolve_attack(current_actor, target_enemy)
-
-			if selected_skill:
-				current_actor.put_skill_on_cooldown(selected_skill)
-
+		return
+	if selected_skill and not selected_skill.requires_target:
+		await _submit(BattleAction.cast(id, selected_skill))
+		return
+	if target_cell not in highlighted_cells:
+		return
+	var target := BattleGrid.unit_at(battle_state, target_cell)
+	if not target or target.is_friendly:
 		_complete_actor_turn()
+	elif selected_skill:
+		await _submit(BattleAction.cast(id, selected_skill, target.id))
+	else:
+		await _submit(BattleAction.attack(id, target.id))
 
 func _switch_to_attack_phase() -> void:
-	current_phase = Phase.ATTACK
-	if combat_ui and combat_ui.has_method("update_phase_indicator"):
-		combat_ui.update_phase_indicator()
+	BattleRules.begin_attack(battle_state)
+	current_phase = battle_state.current_phase
+	if combat_ui:
+		combat_ui.update_phase_indicator(current_phase)
 	# RESTORED: move-style skills (Ironclad Advance) highlight with the MOVE
 	# overlay and accept clicks on empty destination tiles — never the attack overlay.
 	if _selected_skill_is_move_style():
@@ -346,47 +396,23 @@ func _switch_to_attack_phase() -> void:
 		_highlight_attack_range(current_actor)
 
 func _complete_actor_turn() -> void:
-	# Reduce cooldowns at END of actor's turn
-	if current_actor and current_actor.has_method("reduce_cooldowns"):
-		current_actor.reduce_cooldowns()
-
-	if current_actor and current_actor.has_method("update_status_effects"):
-		current_actor.update_status_effects()
-
-	_clear_highlight()
-	current_phase = Phase.MOVE
-	selected_skill = null
-	Input.set_custom_mouse_cursor(CURSOR_DEFAULT, Input.CURSOR_ARROW, CURSOR_HOTSPOT)
-
-	_advance_turn()
+	if is_instance_valid(current_actor):
+		_submit(BattleAction.end_turn(current_actor.battle_id))
 
 # MARK: - Skill Handling
 func _on_basic_attack_selected() -> void:
 	if not _is_human_turn():
 		return
 	selected_skill = null
-	if current_phase == Phase.MOVE:
-		_switch_to_attack_phase()
+	_switch_to_attack_phase()
 
 func _on_skill_selected(skill: SkillData) -> void:
 	if not _is_human_turn():
 		return
-	if current_actor and skill != null and skill.blocked_by_disarm and not _can_actor_attack(current_actor):
-		print("🚫 %s is disarmed and cannot use %s" % [current_actor.name, skill.display_name])
+	if not _unit_for(current_actor).can_use_skill(skill):
 		return
-
-	# RESTORED: cooldown gate (the CombatUI button layer may not filter it).
-	if current_actor and skill != null and current_actor.is_skill_on_cooldown(skill):
-		print("⏳ %s is on cooldown for %s" % [skill.display_name, current_actor.name])
-		return
-
 	selected_skill = skill
-	if current_phase == Phase.MOVE:
-		_switch_to_attack_phase()
-	elif current_phase == Phase.ATTACK:
-		# RESTORED: re-route through _switch_to_attack_phase so move-style skills
-		# keep their move-phase highlighting when re-selected mid-attack phase.
-		_switch_to_attack_phase()
+	_switch_to_attack_phase()
 
 
 func _selected_skill_is_move_style() -> bool:
@@ -402,50 +428,18 @@ func is_move_style_skill(skill: SkillData) -> bool:
 
 func _highlight_move_style_targets(actor: Actor) -> void:
 	_clear_highlight()
-	var actor_cell = tile_map.local_to_map(tile_map.to_local(actor.global_position))
+	if not grid_layer:
+		return
 	for effect in selected_skill.effects:
-		if effect.has_method("get_valid_targets") and effect.has_method("highlight_targets"):
-			var cells: Array[Vector2i] = effect.get_valid_targets(actor, actor_cell, self)
+		if effect is IroncladAdvanceEffect:
+			var cells := BattleGrid.advance_cells(battle_state, battle_state.units[actor.battle_id], effect)
 			effect.highlight_targets(cells, self)
 
-func _execute_skill(attacker: Actor, target: Actor, skill: SkillData) -> void:
-	if skill.blocked_by_disarm and not _can_actor_attack(attacker):
-		print("🚫 %s cannot execute %s (disarmed)" % [attacker.name, skill.display_name])
+func execute_skill_for_ai(actor: Actor, skill: SkillData, target: Actor = null, destination_cell := BattleAction.NO_CELL) -> void:
+	if not is_instance_valid(actor) or actor.is_dead:
 		return
-
-	var presented := target != null and combat_ui != null and combat_ui.has_method("present_attack")
-	if presented:
-		combat_ui.present_attack(attacker, target)
-
-	if is_inside_tree():
-		print("✨ Executing skill: ", skill.display_name)
-	for effect in skill.effects:
-		if effect.has_method("execute"):
-			await effect.execute(attacker, target, skill, self)
-
-	if presented:
-		await get_tree().create_timer(0.5).timeout
-		combat_ui.dismiss_attack_presentation()
-
-# MARK: - AI Skill Execution
-const AI_NO_DESTINATION := Vector2i(-99999, -99999)
-
-# Shared execution path for computer-controlled actors (EnemyAI). Mirrors the
-# player's click flow exactly:
-#  • move-style skills receive the destination via skill metadata and take
-#    their cooldown HERE (same as the player's move-style click branch);
-#  • stances (requires_target = false, e.g. Overwatch) manage their OWN
-#    cooldown inside the effect (add_overwatch_watcher) — never double-apply;
-#  • targeted skills take their cooldown HERE.
-func execute_skill_for_ai(actor: Actor, skill: SkillData, target: Actor = null, destination_cell: Vector2i = AI_NO_DESTINATION) -> void:
-	if actor == null or skill == null or actor.is_dead:
-		return
-	var move_style := is_move_style_skill(skill)
-	if move_style and destination_cell != AI_NO_DESTINATION:
-		skill.set_meta("ironclad_destination", destination_cell)
-	await _execute_skill(actor, target, skill)
-	if move_style or skill.requires_target:
-		actor.put_skill_on_cooldown(skill)
+	var target_id := target.battle_id if is_instance_valid(target) else 0
+	await _submit(BattleAction.cast(actor.battle_id, skill, target_id, destination_cell))
 
 
 # MARK: - Overwatch (reaction stance) — RESTORED
@@ -458,7 +452,7 @@ func add_overwatch_watcher(actor: Actor, skill: SkillData, effect: SkillEffect) 
 		print("🏹 %s enters Overwatch stance!" % actor.name)
 
 func _is_cell_in_skill_pattern(watcher: Actor, skill: SkillData, cell: Vector2i) -> bool:
-	if skill.attack_pattern == null: return false
+	if not arena_bounds.has_point(cell) or skill.attack_pattern == null: return false
 	var w_cell := tile_map.local_to_map(tile_map.to_local(watcher.global_position))
 	for offset in skill.attack_pattern.relative_cells:
 		if w_cell + offset == cell: return true
@@ -476,46 +470,29 @@ func resolve_overwatch_reactions(mover: Actor, destination_global: Vector2) -> v
 		overwatch_watchers.erase(w)  # стойка одноразовая
 		await w["effect"].react(watcher, mover, self)
 
-func _expire_overwatch_for(actor: Actor) -> void:
-	for w in overwatch_watchers.duplicate():
-		if w["actor"] == actor:
-			overwatch_watchers.erase(w)
-			if not w["fired"]:
-				actor.current_cooldowns[w["skill"].display_name] = 1  # не выстрелил → CD 1
-
-# MARK: - Combat Resolution Helper
 func _resolve_attack(attacker: Actor, target: Actor) -> void:
-	if combat_ui and combat_ui.has_method("present_attack"):
-		combat_ui.present_attack(attacker, target)
-	
-	await attacker.perform_attack(target)
-	await get_tree().create_timer(0.2).timeout
-
-	if is_instance_valid(attacker) and is_instance_valid(target) and not target.is_dead:
-		var bypass = 0.0
-		await target.take_damage(attacker.attack_damage, bypass, null)
-
-	if is_instance_valid(target) and not target.is_dead and target.has_method("can_counter_attack") and target.can_counter_attack():
-		if "remaining_counter_attacks" in target:
-			target.remaining_counter_attacks -= 1
-		print("🔄 %s контратакует %s!" % [target.name, attacker.name])
-		await target.perform_attack(attacker)
-		if is_instance_valid(attacker) and not attacker.is_dead:
-			await attacker.take_damage(target.attack_damage, 0.0, null)
-
-	await get_tree().create_timer(0.45).timeout
-	if combat_ui and combat_ui.has_method("dismiss_attack_presentation"):
-		combat_ui.dismiss_attack_presentation()
+	await _submit(BattleAction.attack(attacker.battle_id, target.battle_id))
 
 # MARK: - AI Logic (Per-Actor)
-func _execute_ai_turn(actor: Actor) -> void:
-	if not _can_actor_act(actor):
+func _execute_ai_turn(serial: int) -> void:
+	# Search an isolated snapshot during the existing turn announcement.
+	# Only the main thread touches actors, playback, and the live battle.
+	var ai := EnemyAI.new()
+	ai.configure(player_ai_config if current_actor.is_friendly else enemy_ai_config)
+	var snapshot := battle_state.clone()
+	var worker := Thread.new()
+	_planner = worker
+	var started := worker.start(ai.plan_turn.bind(snapshot)) == OK
+	await get_tree().create_timer(0.4).timeout
+	while serial == _turn_serial and started and worker.is_alive():
+		await get_tree().process_frame
+	if serial != _turn_serial:
 		return
-	# Decision layer lives in EnemyAI (Scripts/enemy_ai.gd): it picks the best
-	# (position, skill / basic attack, target) bundle and executes it through
-	# the same helpers the player flow uses. Taunted actors keep the legacy
-	# forced-engagement behavior (handled inside EnemyAI.take_turn).
-	await EnemyAI.new().take_turn(actor, self)
+	var plan: EnemyAI.Plan = worker.wait_to_finish() if started else ai.plan_turn(snapshot)
+	_planner = null
+	for action in plan.actions:
+		if serial != _turn_serial or not await _submit(action):
+			return
 	
 func _find_closest_friendly(enemy: Actor) -> Actor:
 	var closest: Actor = null
@@ -546,126 +523,52 @@ func _is_cell_in_attack_pattern(actor_cell: Vector2i, target_cell: Vector2i, act
 	return false
 
 func _get_tile_cost(cell: Vector2i) -> int:
+	if battle_state:
+		return battle_state.tile_cost(cell)
+	if not arena_bounds.has_point(cell):
+		return BattleState.BLOCKED
 	if not tile_map: return 1
 	var tile_data = tile_map.get_cell_tile_data(cell)
 	if not tile_data: return 1
 	var cost = tile_data.get_custom_data("move_cost")
-	return 9999 if cost <= 0 else cost
+	return BattleState.BLOCKED if cost <= 0 else cost
 
 func _calculate_reachable_cells(start_cell: Vector2i, max_cost: int) -> Dictionary:
-	var reachable = {}
-	var queue = [[start_cell, 0]]
-	reachable[start_cell] = 0
-
-	while not queue.is_empty():
-		queue.sort_custom(func(a, b): return a[1] < b[1])
-		var current = queue.pop_front()
-		var cell: Vector2i = current[0]
-		var cost: int = current[1]
-
-		if reachable.has(cell) and reachable[cell] < cost:
-			continue
-
-		for n in [cell + Vector2i(1, 0), cell + Vector2i(-1, 0), cell + Vector2i(0, 1), cell + Vector2i(0, -1)]:
-			var tile_cost = _get_tile_cost(n)
-			if tile_cost >= 9999 or _is_cell_occupied(n): continue
-			var new_cost = cost + tile_cost
-			if new_cost <= max_cost:
-				if not reachable.has(n) or reachable[n] > new_cost:
-					reachable[n] = new_cost
-					queue.append([n, new_cost])
-
-	reachable.erase(start_cell)
-	return reachable
+	var state := battle_state if battle_state else capture_battle_state()
+	return BattleGrid.reachable(state, start_cell, max_cost)
 
 func _highlight_available_moves(actor: Actor) -> void:
 	_clear_highlight()
-	if not _can_actor_move(actor): return
-
-	var actor_cell = tile_map.local_to_map(tile_map.to_local(actor.global_position))
-	var move_range = actor.class_data.move_range
-	var source_id = _get_valid_source_id()
-	reachable_cells = _calculate_reachable_cells(actor_cell, move_range)
-
-	for cell in reachable_cells:
-		grid_layer.set_cell(cell, source_id, HIGHLIGHT_ATLAS_COORDS)
-		highlighted_cells.append(cell)
+	var unit := battle_state.units[actor.battle_id]
+	reachable_cells = BattleGrid.reachable(battle_state, unit.cell, unit.move_range())
+	if grid_layer:
+		var source := _get_valid_source_id()
+		for cell in reachable_cells:
+			grid_layer.set_cell(cell, source, HIGHLIGHT_ATLAS_COORDS)
+			highlighted_cells.append(cell)
 
 func _highlight_attack_range(actor: Actor) -> void:
 	_clear_highlight()
-	var actor_cell = tile_map.local_to_map(tile_map.to_local(actor.global_position))
-	var source_id = _get_valid_source_id()
-	var attack_cells: Array[Vector2i] = []
-
-	if selected_skill and selected_skill.attack_pattern:
-		var is_directional := false
-		for o in selected_skill.attack_pattern.relative_cells:
-			if o != Vector2i.ZERO and Vector2i(-o.x, -o.y) not in selected_skill.attack_pattern.relative_cells:
-				is_directional = true
-				break
-
-		var primary_target: Vector2i = actor_cell
-		var has_primary := false
-		if is_directional:
-			var best_dist := 999999
-			for e in enemy_actors:
-				if is_instance_valid(e) and not e.is_dead:
-					var e_cell = tile_map.local_to_map(tile_map.to_local(e.global_position))
-					var d: int = abs(e_cell.x - actor_cell.x) + abs(e_cell.y - actor_cell.y)
-					if d <= selected_skill.cast_range and d < best_dist:
-						best_dist = d
-						primary_target = e_cell
-						has_primary = true
-
-		for offset in selected_skill.attack_pattern.relative_cells:
-			if offset != Vector2i.ZERO:
-				if is_directional and has_primary:
-					offset = _oriented_offset(offset, actor_cell, primary_target)
-				attack_cells.append(actor_cell + offset)
-
-	elif actor and actor.current_basic_attack_pattern:
-		for offset in actor.current_basic_attack_pattern.relative_cells:
-			if offset != Vector2i.ZERO:
-				attack_cells.append(actor_cell + offset)
-
-	else:
-		for x in range(-1, 2):
-			for y in range(-1, 2):
-				if abs(x) + abs(y) <= 1 and (x != 0 or y != 0):
-					attack_cells.append(actor_cell + Vector2i(x, y))
-
-	for cell in attack_cells:
-		if cell != actor_cell:
-			grid_layer.set_cell(cell, source_id, ATTACK_ATLAS_COORDS)
+	var unit := battle_state.units[actor.battle_id]
+	var pattern := selected_skill.attack_pattern if selected_skill else unit.basic_pattern()
+	var offsets: Array = pattern.relative_cells if pattern and not pattern.relative_cells.is_empty() else BattleGrid.DIRECTIONS
+	for offset: Vector2i in offsets:
+		var cell := unit.cell + offset
+		if battle_state.contains(cell) and offset != Vector2i.ZERO and BattleGrid.covers(unit, cell, selected_skill):
+			if grid_layer:
+				grid_layer.set_cell(cell, _get_valid_source_id(), ATTACK_ATLAS_COORDS)
 			highlighted_cells.append(cell)
 
-func _oriented_offset(offset: Vector2i, attacker_cell: Vector2i, target_cell: Vector2i) -> Vector2i:
-	var dx = target_cell.x - attacker_cell.x
-	var dy = target_cell.y - attacker_cell.y
-	if abs(dx) >= abs(dy):
-		return Vector2i(signi(dx), 0) * abs(offset.x) if offset.x != 0 else Vector2i(0, signi(dy) if dy != 0 else -1) * abs(offset.y)
-	else:
-		return Vector2i(0, signi(dy)) * abs(offset.y) if offset.y != 0 else Vector2i(signi(dx) if dx != 0 else 1, 0) * abs(offset.x)
-
 func _clear_highlight() -> void:
-	if not grid_layer: return
-	for cell in highlighted_cells:
-		grid_layer.set_cell(cell, -1, Vector2i(-1, -1))
+	if grid_layer:
+		for cell in highlighted_cells:
+			grid_layer.erase_cell(cell)
 	highlighted_cells.clear()
 	reachable_cells.clear()
 
 # MARK: - Movement & Collision Helpers
-func _try_move_actor(actor: Actor, target_cell: Vector2i) -> bool:
-	if _is_cell_occupied(target_cell) or not reachable_cells.has(target_cell): return false
-	var target_global_pos = tile_map.to_global(tile_map.map_to_local(target_cell))
-	await actor.move_to(target_global_pos)
-	return true
-
 func _try_move_actor_direct(actor: Actor, target_cell: Vector2i) -> bool:
-	if _is_cell_occupied(target_cell): return false
-	var target_global_pos = tile_map.to_global(tile_map.map_to_local(target_cell))
-	await actor.move_to(target_global_pos)
-	return true
+	return await _submit(BattleAction.move(actor.battle_id, target_cell))
 
 func _is_cell_occupied(cell: Vector2i) -> bool:
 	for actor in friendly_actors + enemy_actors:
@@ -701,7 +604,7 @@ func _update_hover_stats() -> void:
 
 	if combat_ui:
 		if hovered_actor:
-			combat_ui.update_target_stats(hovered_actor)
+			combat_ui.update_target_stats(hovered_actor.display_state)
 		else:
 			combat_ui.clear_target_stats()
 
@@ -728,13 +631,14 @@ func _check_win_conditions() -> void:
 		game_over.emit(true)
 
 # MARK: - Queue Hover Highlight
-func highlight_actor_from_queue(actor: Actor) -> void:
-	if not actor or not grid_layer or not tile_map:
+func highlight_actor_from_queue(unit_id: int) -> void:
+	if not battle_state or not grid_layer or is_processing_move:
 		return
-
+	var unit: UnitState = battle_state.units.get(unit_id)
+	if not unit or unit.is_dead:
+		return
 	_clear_queue_highlight()
-
-	var cell = tile_map.local_to_map(tile_map.to_local(actor.global_position))
+	var cell := unit.cell
 	queue_hover_cell = cell
 
 	# Only draw if we aren't already highlighting this cell for move/attack
@@ -746,4 +650,4 @@ func _clear_queue_highlight() -> void:
 		# Don't erase it if it's currently being used for move/attack highlights
 		if not highlighted_cells.has(queue_hover_cell):
 			grid_layer.set_cell(queue_hover_cell, -1, Vector2i(-1, -1))
-		queue_hover_cell = Vector2i(-1, -1)
+	queue_hover_cell = Vector2i(-1, -1)

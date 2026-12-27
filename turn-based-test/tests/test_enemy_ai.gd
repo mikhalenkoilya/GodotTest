@@ -20,7 +20,7 @@ const DIA_2_EXCL := "res://data/AttackShapes/diamond_2_excl_cross_1.tres"
 const DIA_3_EXCL := "res://data/AttackShapes/diamond_3_excl_cross_1.tres"
 const SQUARE_1 := "res://data/AttackShapes/square_1.tres"
 
-# Real TurnManager with UI-less _ready and instant, recorded attack resolution.
+# Record submissions while running the real resolver without a HUD.
 class BareTM:
 	extends "res://Scripts/TurnManager.gd"
 	var resolve_calls: Array = []
@@ -29,17 +29,13 @@ class BareTM:
 	func _ready() -> void:
 		pass # skip UI/cursor/group setup; fixture wires what the AI needs
 
-	func _resolve_attack(attacker: Actor, target: Actor) -> void:
-		resolve_calls.append([attacker, target])
-		await target.take_damage(attacker.attack_damage, 0.0, null)
-
-	func _try_move_actor_direct(actor: Actor, target_cell: Vector2i) -> bool:
-		if _is_cell_occupied(target_cell):
-			return false
-		direct_moves.append([actor, target_cell])
-		var pos := tile_map.to_global(tile_map.map_to_local(target_cell))
-		await actor.move_to(pos) # real path: overwatch reactions included
-		return true
+	func _submit(action: BattleAction) -> bool:
+		var actors := _actor_lookup()
+		if action.type == BattleAction.Type.ATTACK:
+			resolve_calls.append([actors[action.actor_id], actors[action.target_id]])
+		elif action.type == BattleAction.Type.MOVE:
+			direct_moves.append([actors[action.actor_id], action.destination])
+		return await super._submit(action)
 
 var _nodes: Array = []
 
@@ -64,7 +60,7 @@ func _make_tm() -> Node:
 	_nodes.append(map)
 	var tm := BareTM.new()
 	# Keep tactical fixtures deterministic at the original three-turn horizon.
-	tm.enemy_ai_config = AIConfig.new()
+	tm.enemy_ai_config = EnemyAI.AIConfigResource.new()
 	tm.enemy_ai_config.adaptive_search = false
 	tm.enemy_ai_config.search_depth = 3
 	tm.player_ai_config = tm.enemy_ai_config.duplicate()
@@ -85,7 +81,7 @@ func _cd(atk: int, hp: int, armor: int, move: int, pattern_path: String) -> Clas
 	return c
 
 func _attach_sprite(actor: Actor) -> void:
-	# take_damage()/die() only run their death branch when a sprite exists.
+	# Exercise the animated hit and death paths in these integration tests.
 	var frames := SpriteFrames.new()
 	for anim in ["idle", "walk", "attack", "hit", "death"]:
 		if not frames.has_animation(anim):
@@ -108,6 +104,38 @@ func _spawn(tm: Node, cell: Vector2i, friendly: bool, data: ClassData) -> Actor:
 	a.global_position = tm.tile_map.to_global(tm.tile_map.map_to_local(cell))
 	tm.register_actor(a)
 	return a
+
+func test_reset_battle_clears_roster_reactions_and_selection() -> void:
+	var tm := _make_tm() as BareTM
+	var ally := _spawn(tm, Vector2i.ZERO, true, _cd(10, 30, 0, 3, CROSS_1))
+	var enemy := _spawn(tm, Vector2i.RIGHT, false, _cd(10, 30, 0, 3, CROSS_1))
+	tm.turn_queue.append(enemy)
+	tm.current_actor = ally
+	tm.actor_start_global_pos = Vector2.ONE
+	tm.current_phase = tm.Phase.ATTACK
+	tm.selected_skill = load(OVERWATCH)
+	tm.overwatch_watchers.append({"actor": enemy})
+	tm.is_processing_move = true
+	tm.set_process_unhandled_input(false)
+	tm.reachable_cells[Vector2i.RIGHT] = 1
+	tm.highlighted_cells.append(Vector2i.RIGHT)
+	tm.queue_hover_cell = Vector2i.ZERO
+
+	tm.reset_battle()
+
+	assert_true(tm.friendly_actors.is_empty())
+	assert_true(tm.enemy_actors.is_empty())
+	assert_true(tm.turn_queue.is_empty())
+	assert_true(tm.overwatch_watchers.is_empty())
+	assert_null(tm.current_actor)
+	assert_eq(tm.actor_start_global_pos, Vector2.ZERO)
+	assert_eq(tm.current_phase, tm.Phase.MOVE)
+	assert_null(tm.selected_skill)
+	assert_false(tm.is_processing_move)
+	assert_true(tm.is_processing_unhandled_input())
+	assert_true(tm.reachable_cells.is_empty())
+	assert_true(tm.highlighted_cells.is_empty())
+	assert_eq(tm.queue_hover_cell, Vector2i(-1, -1))
 
 func _cell(tm: Node, a: Actor) -> Vector2i:
 	return tm.tile_map.local_to_map(tm.tile_map.to_local(a.global_position))
@@ -190,9 +218,12 @@ func test_retiarius_does_not_net_adjacent_and_kites():
 	_spawn(tm, Vector2i(1, 0), true, _cd(12, 25, 10, 2, CROSS_1))
 
 	var plan := EnemyAI.new().choose_plan(enemy, tm)
-	assert_null(plan.skill, "Net cannot target adjacent Cross 1 (min_range 2)")
-	assert_eq(plan.kind, "attack")
 	assert_ne(plan.move_cell, Vector2i(0, 0), "Ranged unit steps back to attack")
+	assert_true(tm.arena_bounds.has_point(plan.move_cell), "Kiting stays inside the arena")
+	var offset: Vector2i = Vector2i.RIGHT - plan.move_cell
+	assert_eq(BattleGrid.distance(offset), 2, "Must attack from range two after moving")
+	assert_eq(plan.skill, skills[0], "Net is legal after kiting out of adjacency")
+	assert_true(offset in plan.skill.attack_pattern.relative_cells)
 
 # ==============================================================================
 # Execution: stances (Overwatch)
@@ -282,11 +313,14 @@ func test_taunted_enemy_chases_taunter_with_basic_attack():
 	assert_true(enemy.current_cooldowns.is_empty(), "No skills while taunted")
 
 # ==============================================================================
-# Overwatch reaction can kill the AI mid-move -> turn aborts safely
+# Avoid lethal destinations during planning, preserve real reaction behavior.
 # ==============================================================================
 
-func test_ai_avoids_lethal_overwatch():
+func test_ai_avoids_lethal_overwatch_but_forced_move_still_triggers_it():
 	var tm := _make_tm()
+	# A corridor isolates holding vs forced approach. In an open arena the
+	# deeper search can sidestep the entire watch zone before being taunted.
+	tm.arena_bounds = Rect2i(0, 0, 5, 1)
 	var sag_cd := _cd(12, 25, 10, 2, DIA_3_EXCL)
 	var watcher := _spawn(tm, Vector2i(4, 0), true, sag_cd)
 	var ow_skill: SkillData = load(OVERWATCH)
@@ -296,6 +330,8 @@ func test_ai_avoids_lethal_overwatch():
 	await EnemyAI.new().take_turn(enemy, tm)
 	assert_false(enemy.is_dead, "Avoid a lethal reaction when holding is possible")
 	assert_eq(tm.overwatch_watchers.size(), 1, "Simulation must not consume a real shot")
+	assert_eq(_cell(tm, enemy), Vector2i.ZERO)
+	assert_true(tm.direct_moves.is_empty())
 	enemy.taunt_source = watcher
 	await EnemyAI.new().take_turn(enemy, tm)
 	assert_true(enemy.is_dead, "Forced engagement still triggers lethal Overwatch")
@@ -335,7 +371,7 @@ func test_third_turn_ally_can_finish_the_more_dangerous_target():
 	var ally := _spawn(tm, Vector2i(2, 0), false, _cd(10, 30, 0, 0, CROSS_1))
 	var strong := _spawn(tm, Vector2i(1, 0), true, _cd(20, 5, 0, 0, CROSS_1))
 	var weak := _spawn(tm, Vector2i(0, 1), true, _cd(2, 5, 0, 0, CROSS_1))
-	var distant := _spawn(tm, Vector2i(9, 0), true, _cd(10, 30, 0, 0, CROSS_1))
+	var distant := _spawn(tm, Vector2i(7, 0), true, _cd(10, 30, 0, 0, CROSS_1))
 	tm.turn_queue.assign([distant, ally, strong, weak])
 	var plan := EnemyAI.new().choose_plan(first, tm)
 	assert_eq(plan.target, weak, "Leave the strong target for the ally who acts third")

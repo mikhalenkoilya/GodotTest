@@ -63,6 +63,11 @@ func _make_fixture() -> Dictionary:
 	add_child_autofree(blocker)
 
 	var tm := MockTurnManager.new()
+	tm.tile_map = TileMapLayer.new()
+	tm.tile_map.tile_set = TileSet.new()
+	tm.tile_map.tile_set.tile_size = Vector2i(64, 64)
+	tm.tile_map.position = Vector2(-32, -32)
+	tm.add_child(tm.tile_map)
 	tm.friendly_actors = [caster]
 	tm.enemy_actors = [blocker]
 	tm.current_actor = caster
@@ -96,7 +101,7 @@ func test_blocked_arm_truncates_tiles_beyond() -> void:
 	assert_false(origin + Vector2i.UP in targets, "occupied tile invalid")
 	assert_false(origin + Vector2i.UP * 2 in targets, "tile BEYOND a blocker invalid (no passing through)")
 	assert_true(origin + Vector2i.DOWN in targets, "other arms unaffected")
-	assert_eq(targets.size(), 7, "only the blocked arm loses its far tile")
+	assert_eq(targets.size(), 6, "the occupied tile and the tile beyond it are excluded")
 
 
 func test_wall_blocks_and_root_prevents_targets() -> void:
