@@ -7,6 +7,7 @@
 [resource]
 script = ExtResource("1_data")
 display_name = "Ironclad Advance"
+animation = &"ironclad_advance"
 description = "Advance in a straight line up to 2 tiles (CROSS-2 shape, movement rules apply — no passing through units or walls), then gain +15 Armor until the start of your next turn. Deals no damage."
 cooldown = 2
 cast_range = 2

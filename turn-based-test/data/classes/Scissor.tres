@@ -7,6 +7,9 @@
 [ext_resource type="Texture2D" path="res://data/classes/art/ScissorPortrait.png" id="4_28j1a"]
 [ext_resource type="Texture2D" path="res://data/classes/art/ScissorArt.png" id="7_art"]
 
+[ext_resource type="SpriteFrames" path="res://data/abilities/scissor.tres" id="frames"]
+[ext_resource type="Texture2D" path="res://data/classes/art/ScissorTeamMask.png" id="team_mask"]
+
 [resource]
 script = ExtResource("1_ioj6t")
 display_name = "Scissor"
@@ -17,6 +20,8 @@ initiative = 6
 max_armor = 25
 attack_pattern = ExtResource("1_olf7j")
 sprite_texture = ExtResource("4_28j1a")
+sprite_frames = ExtResource("frames")
+team_mask = ExtResource("team_mask")
 selection_art = ExtResource("7_art")
 skills = Array[ExtResource("2_olf7j")]([ExtResource("3_disrm")])
 metadata/_custom_type_script = "uid://b217idjjy25pn"

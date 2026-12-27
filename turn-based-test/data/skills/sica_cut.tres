@@ -8,6 +8,7 @@
 [resource]
 script = ExtResource("1_data")
 display_name = "Sica Cut"
+animation = &"sica_cut"
 description = "Strikes an adjacent enemy, dealing 1.2x ATK. 75% of this damage bypasses Armor and directly reduces HP. Ends Attack phase."
 cooldown = 2
 min_range = 1

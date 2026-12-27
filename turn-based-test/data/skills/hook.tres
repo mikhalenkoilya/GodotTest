@@ -8,6 +8,7 @@
 [resource]
 script = ExtResource("1_skill_data")
 display_name = "Hook"
+animation = &"hook"
 description = "Lashes out with a lasso at 1 enemy within Cross 2 range. Deals 0.5x ATK physical damage and pulls them to an empty tile adjacent to the caster."
 cooldown = 3
 cast_range = 2

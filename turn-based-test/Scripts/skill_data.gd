@@ -4,6 +4,7 @@ class_name SkillData
 @export var display_name: String = "New Skill"
 @export_multiline var description: String = "Describe what the skill does."
 @export var icon: Texture2D
+@export var animation: StringName = &""
 
 @export_group("Targeting & Economy")
 @export var cooldown: int = 2

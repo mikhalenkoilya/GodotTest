@@ -8,6 +8,7 @@
 [resource]
 script = ExtResource("1_data")
 display_name = "Taunt"
+animation = &"taunt"
 description = "On its next turn, an enemy within Diamond 3 automatically approaches you and makes a basic attack. If it can't attack, it moves as close as possible."
 cooldown = 3
 cast_range = 3

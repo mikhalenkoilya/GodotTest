@@ -8,6 +8,7 @@
 [resource]
 script = ExtResource("1_data")
 display_name = "Overwatch"
+animation = &"overwatch"
 description = "Enters a watchful stance. Deals 1.0x ATK to the first enemy that moves, is pulled, or knocked back into range. CD is 2 if fired, 1 if not."
 cast_range = 3
 min_range = 2

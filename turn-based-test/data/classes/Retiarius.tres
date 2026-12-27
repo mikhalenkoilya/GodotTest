@@ -3,7 +3,8 @@
 [ext_resource type="Script" uid="uid://b217idjjy25pn" path="res://Scripts/class_data.gd" id="1_ah3t6"]
 [ext_resource type="Resource" uid="uid://b8ghr2yi85pwr" path="res://data/AttackShapes/cross_2.tres" id="1_iw3ed"]
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="2_k7uyq"]
-[ext_resource type="SpriteFrames" uid="uid://bywsnduprwm76" path="res://data/abilities/warrior.res" id="3_k7uyq"]
+[ext_resource type="SpriteFrames" path="res://data/abilities/retiarius.tres" id="frames"]
+[ext_resource type="Texture2D" path="res://data/classes/art/RetiariusTeamMask.png" id="team_mask"]
 [ext_resource type="Resource" uid="uid://j0mwdh3gf4p8" path="res://data/skills/net.tres" id="4_qmdth"]
 [ext_resource type="Texture2D" path="res://data/classes/art/RetiariusPortrait.png" id="6_07tdy"]
 [ext_resource type="Texture2D" path="res://data/classes/art/RetiariusArt.png" id="7_art"]
@@ -19,6 +20,7 @@ max_armor = 15
 attack_pattern = ExtResource("1_iw3ed")
 sprite_texture = ExtResource("6_07tdy")
 selection_art = ExtResource("7_art")
-sprite_frames = ExtResource("3_k7uyq")
+sprite_frames = ExtResource("frames")
+team_mask = ExtResource("team_mask")
 skills = Array[ExtResource("2_k7uyq")]([ExtResource("4_qmdth")])
 metadata/_custom_type_script = "uid://b217idjjy25pn"

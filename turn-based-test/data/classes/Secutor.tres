@@ -7,6 +7,9 @@
 [ext_resource type="Texture2D" path="res://data/classes/art/SecutorPortrait.png" id="4_4uoau"]
 [ext_resource type="Texture2D" path="res://data/classes/art/SecutorArt.png" id="7_art"]
 
+[ext_resource type="SpriteFrames" path="res://data/abilities/secutor.tres" id="frames"]
+[ext_resource type="Texture2D" path="res://data/classes/art/SecutorTeamMask.png" id="team_mask"]
+
 [resource]
 script = ExtResource("1_vmww8")
 display_name = "Secutor"
@@ -17,6 +20,8 @@ initiative = 8
 max_armor = 20
 attack_pattern = ExtResource("1_i1kj2")
 sprite_texture = ExtResource("4_4uoau")
+sprite_frames = ExtResource("frames")
+team_mask = ExtResource("team_mask")
 selection_art = ExtResource("7_art")
 skills = Array[ExtResource("2_egoxm")]([ExtResource("4_0p318")])
 metadata/_custom_type_script = "uid://b217idjjy25pn"

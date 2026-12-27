@@ -3,7 +3,8 @@
 [ext_resource type="Script" uid="uid://b217idjjy25pn" path="res://Scripts/class_data.gd" id="1_td03q"]
 [ext_resource type="Resource" uid="uid://bgrd7suqf07rr" path="res://data/AttackShapes/square_3x3.tres" id="1_xar71"]
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="2_qp7gk"]
-[ext_resource type="SpriteFrames" uid="uid://bywsnduprwm76" path="res://data/abilities/warrior.res" id="4_gw3kf"]
+[ext_resource type="SpriteFrames" path="res://data/abilities/murmillo.tres" id="4_gw3kf"]
+[ext_resource type="Texture2D" path="res://data/classes/art/MurmilloTeamMask.png" id="team_mask"]
 [ext_resource type="Texture2D" path="res://data/classes/art/MurmilloPortrait.png" id="6_2g07x"]
 [ext_resource type="Texture2D" path="res://data/classes/art/MurmilloArt.png" id="7_art"]
 [ext_resource type="Resource" path="res://data/skills/shield_bash.tres" id="6_shldb"]
@@ -19,5 +20,6 @@ attack_pattern = ExtResource("1_xar71")
 sprite_texture = ExtResource("6_2g07x")
 selection_art = ExtResource("7_art")
 sprite_frames = ExtResource("4_gw3kf")
+team_mask = ExtResource("team_mask")
 skills = Array[ExtResource("2_qp7gk")]([ExtResource("6_shldb")])
 metadata/_custom_type_script = "uid://b217idjjy25pn"

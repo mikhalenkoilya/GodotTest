@@ -36,6 +36,64 @@ func _spawn(friendly: bool, cell: Vector2i) -> Actor:
 	tm.register_actor(actor)
 	return actor
 
+func test_gladiator_clips_and_skill_animations():
+	for file in DirAccess.get_files_at("res://data/classes"):
+		if not file.ends_with(".tres"):
+			continue
+		var data: ClassData = load("res://data/classes/" + file)
+		assert_not_null(data.team_mask, file)
+		var frames := data.sprite_frames
+		assert_not_null(frames, file)
+		if not frames:
+			continue
+		var clips: Array[StringName] = [&"idle", &"walk", &"attack", &"hit", &"death"]
+		for skill in data.skills:
+			clips.append(skill.animation)
+		for clip in clips:
+			var label := "%s %s" % [file, clip]
+			assert_true(frames.has_animation(clip), label)
+			if not frames.has_animation(clip):
+				continue
+			assert_eq(frames.get_animation_loop(clip), clip in [&"idle", &"walk"], label)
+			assert_gt(frames.get_animation_speed(clip), 0.0, label)
+			assert_gt(frames.get_frame_count(clip), 0, label)
+
+func test_team_colors_are_local_to_each_gladiator():
+	var fighters: Array[Actor] = []
+	for friendly in [true, false]:
+		var fighter: Actor = preload("res://scenes/actor_player.tscn").instantiate()
+		fighter.class_data = preload("res://data/classes/Murmillo.tres")
+		fighter.show_bars = false
+		fighter.is_friendly = friendly
+		add_child_autofree(fighter)
+		fighters.append(fighter)
+		assert_eq(fighter.sprite.modulate, Color.WHITE)
+		assert_eq(fighter.sprite.material.get_shader_parameter("team_mask"), fighter.class_data.team_mask)
+	var ally := fighters[0].sprite
+	var enemy := fighters[1].sprite
+	assert_eq(ally.material.get_shader_parameter("base_color"), Actor.FRIENDLY_PALETTE[1])
+	assert_eq(enemy.material.get_shader_parameter("base_color"), Actor.ENEMY_PALETTE[1])
+	fighters[0].is_friendly = false
+	assert_true(ally.flip_h)
+	assert_eq(ally.material.get_shader_parameter("base_color"), Actor.ENEMY_PALETTE[1])
+	fighters[0].is_friendly = true
+	assert_false(ally.flip_h)
+	assert_eq(enemy.material.get_shader_parameter("base_color"), Actor.ENEMY_PALETTE[1])
+
+func test_murmillo_shield_bash_uses_its_own_clip_and_recovers():
+	var fighter: Actor = preload("res://scenes/actor_player.tscn").instantiate()
+	fighter.class_data = preload("res://data/classes/Murmillo.tres")
+	fighter.show_bars = false
+	add_child_autofree(fighter)
+	var actors: Dictionary[int, Actor] = {1: fighter, 2: defender}
+	var cast := BattleEvent.new(BattleEvent.Type.SKILL, 1, 2)
+	cast.animation = preload("res://data/skills/shield_bash.tres").animation
+	var clips: Array[StringName] = []
+	fighter.sprite.animation_changed.connect(func(): clips.append(fighter.sprite.animation))
+	await BattlePlayback.play(tm.tile_map, null, actors, [cast, BattleEvent.new(BattleEvent.Type.ATTACK, 1, 2)])
+	assert_eq(clips, [&"shield_bash", &"idle", &"attack", &"idle"])
+	assert_eq(fighter.global_position, Vector2.ZERO)
+
 func test_card_lists_active_statuses_during_playback_and_clears_on_refresh():
 	var card: UnitCard = hud.target_card
 	card.bind(defender.display_state)

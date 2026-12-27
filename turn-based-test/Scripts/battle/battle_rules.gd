@@ -109,7 +109,9 @@ func _resolve(action: BattleAction) -> bool:
 			return true
 		Kind.USE_SKILL:
 			var skill := action.skill
-			events.append(BattleEvent.new(Type.SKILL, actor.id, action.target_id, action.destination, skill.display_name))
+			var cast_event := BattleEvent.new(Type.SKILL, actor.id, action.target_id, action.destination, skill.display_name)
+			cast_event.animation = skill.animation
+			events.append(cast_event)
 			for effect in skill.effects:
 				if actor.is_dead:
 					return true

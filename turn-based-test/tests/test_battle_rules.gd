@@ -26,6 +26,7 @@ func test_edge_shield_bash_deals_damage_without_pushing_or_firing_overwatch():
 	a.cell = b.cell + Vector2i.LEFT
 	_watch(a)
 	var events := BattleRules.apply(state, BattleAction.cast(1, _skill("shield_bash"), 2))
+	assert_eq(events[0].animation, &"shield_bash")
 	assert_eq(b.health, 22)
 	assert_eq(b.cell, state.arena_bounds.end - Vector2i.ONE)
 	assert_false(T.MOVEMENT_STARTED in _types(events))

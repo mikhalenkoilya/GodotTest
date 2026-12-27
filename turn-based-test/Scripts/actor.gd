@@ -15,6 +15,8 @@ var display_state := UnitState.new()
 	set(value):
 		is_friendly = value
 		display_state.is_friendly = value
+		if is_node_ready():
+			_update_visuals()
 var battle_id: int:
 	set(value):
 		battle_id = value
@@ -83,8 +85,9 @@ var is_rooted: bool:
 var is_disarmed: bool:
 	get: return display_state.is_disarmed
 	set(value): display_state.is_disarmed = value
-const FRIENDLY_COLOR = Color("#38BDF8") # Cool Blue
-const ENEMY_COLOR = Color("#EF4444")    # Warm Red
+const TEAM_SHADER := preload("res://Scripts/team_colors.gdshader")
+const FRIENDLY_PALETTE := [Color("#105137"), Color("#20b666"), Color("#89ed92")]
+const ENEMY_PALETTE := [Color("#78182b"), Color("#e32d35"), Color("#ff7961")]
 
 var max_health: int:
 	get: return display_state.max_health
@@ -106,6 +109,8 @@ func _ready() -> void:
 	armor_base = max_armor  # 🆕 pristine base for modifier recalculation
 	current_armor = armor_base
 	remaining_counter_attacks = class_data.max_counter_attacks if class_data else 0
+	if sprite and class_data and class_data.sprite_frames:
+		sprite.sprite_frames = class_data.sprite_frames
 	_update_visuals()
 	if sprite and not sprite.is_playing():
 		sprite.play("idle")
@@ -130,8 +135,10 @@ func _play_once(clip: StringName) -> void:
 	sprite.play(clip)
 	await sprite.animation_finished
 
-func perform_attack(target: Node2D = null) -> void:
+func perform_attack(target: Node2D = null, clip: StringName = &"attack") -> void:
 	if is_dead: return
+	if not sprite or not sprite.sprite_frames or not sprite.sprite_frames.has_animation(clip):
+		return
 	var original_pos = global_position
 	var offset_applied = false
 
@@ -142,7 +149,7 @@ func perform_attack(target: Node2D = null) -> void:
 			global_position += direction * 16.0
 			offset_applied = true
 
-	await _play_once("attack")
+	await _play_once(clip)
 
 	if offset_applied:
 		var tween = create_tween()
@@ -176,9 +183,20 @@ func present_move(target_global_pos: Vector2) -> void:
 		sprite.play("idle")
 
 func _update_visuals() -> void:
-	if sprite:
-		sprite.modulate = FRIENDLY_COLOR if is_friendly else ENEMY_COLOR
-		sprite.flip_h = not is_friendly
+	if not sprite:
+		return
+	sprite.flip_h = not is_friendly
+	if not class_data or not class_data.team_mask:
+		return
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var material := ShaderMaterial.new()
+	material.shader = TEAM_SHADER
+	material.set_shader_parameter("team_mask", class_data.team_mask)
+	var palette := FRIENDLY_PALETTE if is_friendly else ENEMY_PALETTE
+	material.set_shader_parameter("shadow_color", palette[0])
+	material.set_shader_parameter("base_color", palette[1])
+	material.set_shader_parameter("highlight_color", palette[2])
+	sprite.material = material
 
 
 func _first_frame_texture() -> Texture2D:

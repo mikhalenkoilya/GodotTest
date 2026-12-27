@@ -7,6 +7,7 @@
 [resource]
 script = ExtResource("1_data")
 display_name = "Shield Bash"
+animation = &"shield_bash"
 description = "Deals 0.8x ATK physical damage and knocks the target back 1 tile."
 cooldown = 2
 min_range = 1

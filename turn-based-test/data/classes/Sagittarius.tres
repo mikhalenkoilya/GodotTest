@@ -3,7 +3,8 @@
 [ext_resource type="Resource" uid="uid://csn6si10pryyw" path="res://data/AttackShapes/diamond_3_excl_cross_1.tres" id="1_21tbg"]
 [ext_resource type="Script" uid="uid://b217idjjy25pn" path="res://Scripts/class_data.gd" id="1_wpc2r"]
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="2_55ntc"]
-[ext_resource type="SpriteFrames" uid="uid://bywsnduprwm76" path="res://data/abilities/warrior.res" id="4_21tbg"]
+[ext_resource type="SpriteFrames" path="res://data/abilities/sagittarius.tres" id="frames"]
+[ext_resource type="Texture2D" path="res://data/classes/art/SagittariusTeamMask.png" id="team_mask"]
 [ext_resource type="Texture2D" path="res://data/classes/art/SagittariusPortrait.png" id="5_rc4dn"]
 [ext_resource type="Texture2D" path="res://data/classes/art/SagittariusArt.png" id="7_art"]
 [ext_resource type="Resource" path="res://data/skills/overwatch.tres" id="6_ovwch"]
@@ -19,6 +20,7 @@ max_armor = 10
 attack_pattern = ExtResource("1_21tbg")
 sprite_texture = ExtResource("5_rc4dn")
 selection_art = ExtResource("7_art")
-sprite_frames = ExtResource("4_21tbg")
+sprite_frames = ExtResource("frames")
+team_mask = ExtResource("team_mask")
 skills = Array[ExtResource("2_55ntc")]([ExtResource("6_ovwch")])
 metadata/_custom_type_script = "uid://b217idjjy25pn"

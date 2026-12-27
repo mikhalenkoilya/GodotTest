@@ -7,6 +7,9 @@
 [ext_resource type="Texture2D" path="res://data/classes/art/LaqueariusPortrait.png" id="4_h7f0u"]
 [ext_resource type="Texture2D" path="res://data/classes/art/LaqueariusArt.png" id="7_art"]
 
+[ext_resource type="SpriteFrames" path="res://data/abilities/laquearius.tres" id="frames"]
+[ext_resource type="Texture2D" path="res://data/classes/art/LaqueariusTeamMask.png" id="team_mask"]
+
 [resource]
 script = ExtResource("1_pgf8t")
 display_name = "Laquearius"
@@ -16,6 +19,8 @@ initiative = 9
 max_armor = 15
 attack_pattern = ExtResource("1_4ll2s")
 sprite_texture = ExtResource("4_h7f0u")
+sprite_frames = ExtResource("frames")
+team_mask = ExtResource("team_mask")
 selection_art = ExtResource("7_art")
 skills = Array[ExtResource("2_4ll2s")]([ExtResource("4_d5lh6")])
 metadata/_custom_type_script = "uid://b217idjjy25pn"

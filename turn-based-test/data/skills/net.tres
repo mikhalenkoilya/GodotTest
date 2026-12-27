@@ -8,6 +8,7 @@
 [resource]
 script = ExtResource("1_skill_data")
 display_name = "Net"
+animation = &"net"
 description = "Throws a net targeting 1 enemy within Diamond 2 range. Deals 0.5x ATK physical damage and Roots the target for 1 turn."
 cooldown = 3
 cast_range = 2

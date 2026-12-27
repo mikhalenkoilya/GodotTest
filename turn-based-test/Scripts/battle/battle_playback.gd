@@ -18,6 +18,8 @@ static func play(map: TileMapLayer, ui: Node, actors: Dictionary[int, Actor],
 					presented = true
 				if event.type != Type.SKILL:
 					await actor.perform_attack(target)
+				elif event.animation != &"":
+					await actor.perform_attack(target, event.animation)
 			Type.MOVEMENT_STARTED:
 				actor.movement_started.emit(actor, map.to_global(map.map_to_local(event.cell)))
 			Type.MOVED:

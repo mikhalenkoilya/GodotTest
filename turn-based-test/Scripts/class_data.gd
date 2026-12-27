@@ -14,6 +14,8 @@ extends Resource
 @export var sprite_texture: Texture2D
 @export var selection_art: Texture2D
 @export var sprite_frames: SpriteFrames
+## Same layout as the sprite atlas. Black leaves the source pixel unchanged.
+@export var team_mask: Texture2D
 
 @export var skills: Array[SkillData] = []
 

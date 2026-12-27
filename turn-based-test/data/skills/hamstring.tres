@@ -8,6 +8,7 @@
 [resource]
 script = ExtResource("1_data")
 display_name = "Hamstring"
+animation = &"hamstring"
 description = "Attacks an enemy within Square 1 range. Deals 1.2x ATK physical damage and applies Slow (-1 Move) for 2 turns. This action immediately ends the Attack phase."
 cooldown = 2
 min_range = 1

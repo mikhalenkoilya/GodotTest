@@ -14,6 +14,7 @@ var actor_id: int
 var target_id: int
 var cell: Vector2i
 var name: String
+var animation: StringName = &""
 var absorbed: int
 var hp_damage: int
 var bypass: int
