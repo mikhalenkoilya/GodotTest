@@ -199,6 +199,7 @@ func _submit(action: BattleAction) -> bool:
 	var events := BattleRules.apply(state, action, battle_state != null)
 	if events.is_empty():
 		return false
+	var was_ai_player := SquadManager.ai_player
 	is_processing_move = true
 	var serial := _turn_serial
 	if playback_enabled:
@@ -211,6 +212,8 @@ func _submit(action: BattleAction) -> bool:
 		game_over.emit(state.result == BattleState.Result.FRIENDLY_WIN)
 	elif battle_state:
 		if events.back().type in [BattleEvent.Type.TURN_STARTED, BattleEvent.Type.GAME_OVER]:
+			_show_turn(actors)
+		elif was_ai_player != SquadManager.ai_player and current_actor.is_friendly:
 			_show_turn(actors)
 		elif _is_human_turn():
 			_switch_to_attack_phase()
@@ -225,6 +228,19 @@ func _clear_turn_selection() -> void:
 	current_phase = Phase.MOVE
 	selected_skill = null
 	Input.set_custom_mouse_cursor(CURSOR_DEFAULT, Input.CURSOR_ARROW, CURSOR_HOTSPOT)
+
+func set_ai_player(enabled: bool) -> void:
+	if SquadManager.ai_player == enabled:
+		return
+	SquadManager.ai_player = enabled
+	# Playback owns the current action until _submit finishes syncing the views.
+	if is_processing_move or not is_instance_valid(current_actor):
+		return
+	if current_actor.is_friendly and _unit_for(current_actor).taunt_source_id == BattleState.NO_UNIT:
+		_join_planner()
+		_show_turn(_actor_lookup())
+	elif combat_ui:
+		combat_ui.show_ai_turn(current_actor.display_state)
 
 func _show_turn(actors: Dictionary[int, Actor]) -> void:
 	_turn_serial += 1
@@ -244,7 +260,8 @@ func _show_turn(actors: Dictionary[int, Actor]) -> void:
 		return
 	current_actor = actors[battle_state.current_unit_id]
 
-	actor_start_global_pos = current_actor.global_position
+	current_phase = battle_state.current_phase
+	actor_start_global_pos = tile_map.to_global(tile_map.map_to_local(battle_state.turn_start_cell))
 	if combat_ui:
 		entries.append(current_actor.display_state)
 		for actor in turn_queue:
@@ -257,9 +274,11 @@ func _show_turn(actors: Dictionary[int, Actor]) -> void:
 		turn_changed.emit(true)
 		if not _can_actor_act(current_actor):
 			print("⚠️ %s оглушен, ход пропущен." % current_actor.name)
-			await get_tree().create_timer(0.5).timeout
+			await get_tree().create_timer(0.5, false).timeout
 			if serial == _turn_serial:
 				_complete_actor_turn()
+		elif current_phase == Phase.ATTACK:
+			_switch_to_attack_phase()
 		else:
 			_highlight_available_moves(current_actor)
 	else:
@@ -436,8 +455,8 @@ func _execute_ai_turn(serial: int) -> void:
 	var worker := Thread.new()
 	_planner = worker
 	var started := worker.start(ai.plan_turn.bind(snapshot)) == OK
-	await get_tree().create_timer(0.4).timeout
-	while serial == _turn_serial and started and worker.is_alive():
+	await get_tree().create_timer(0.4, false).timeout
+	while serial == _turn_serial and (get_tree().paused or (started and worker.is_alive())):
 		await get_tree().process_frame
 	if serial != _turn_serial:
 		return

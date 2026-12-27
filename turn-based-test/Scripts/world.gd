@@ -1,6 +1,7 @@
 extends Node2D
 
 const ACTOR_SCENE = preload("res://scenes/actor_player.tscn")
+const PAUSE_MENU = preload("res://scenes/pause_menu.tscn")
 
 @onready var turn_manager: Node = $Tiles/TurnManager
 
@@ -15,6 +16,10 @@ func _ready() -> void:
 	$Camera2D.frame_arena(Rect2(to_global(arena_rect.position), arena_rect.size))
 
 	_spawn_squad()
+	var pause_menu := PAUSE_MENU.instantiate()
+	add_child(pause_menu)
+	pause_menu.main_menu_requested.connect(_on_exit_to_menu_pressed)
+	pause_menu.ai_player_changed.connect(turn_manager.set_ai_player)
 	
 	if turn_manager:
 		turn_manager.game_over.connect(_on_game_over)
@@ -74,6 +79,7 @@ func _create_actor(class_data: ClassData, friendly: bool, index: int) -> Actor:
 
 # ✅ UPDATED: Game Over overlay with 2 buttons
 func _on_game_over(player_won: bool) -> void:
+	$PauseMenu.set_process_input(false)
 	print("GAME OVER! Player won: ", player_won)
 	
 	# Disable further input processing on the turn manager
@@ -161,6 +167,7 @@ func _on_exit_to_menu_pressed() -> void:
 
 # Method called when player clicks "Start Battle!" button
 func start_battle() -> void:
+	$PauseMenu.set_process_input(true)
 	push_warning("🎮 Starting battle...")
 	
 	if not turn_manager:

@@ -1,0 +1,74 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://Scripts/pause_menu.gd" id="1_menu"]
+
+[sub_resource type="StyleBoxFlat" id="Panel"]
+content_margin_left = 28.0
+content_margin_top = 22.0
+content_margin_right = 28.0
+content_margin_bottom = 28.0
+bg_color = Color(0.13, 0.115, 0.10, 0.99)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.675, 0.53, 0.32, 1)
+shadow_size = 12
+
+[node name="PauseMenu" type="CanvasLayer"]
+process_mode = 3
+layer = 30
+visible = false
+script = ExtResource("1_menu")
+
+[node name="Shade" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.02, 0.01, 0.68)
+
+[node name="Center" type="CenterContainer" parent="Shade"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Shade/Center"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("Panel")
+
+[node name="Items" type="VBoxContainer" parent="Shade/Center/Panel"]
+custom_minimum_size = Vector2(240, 0)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Shade/Center/Panel/Items"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.925, 0.77, 0.495, 1)
+theme_override_font_sizes/font_size = 28
+text = "Paused"
+horizontal_alignment = 1
+
+[node name="Resume" type="Button" parent="Shade/Center/Panel/Items"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Resume"
+
+[node name="Restart" type="Button" parent="Shade/Center/Panel/Items"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Restart Match"
+
+[node name="AIPlayer" type="CheckButton" parent="Shade/Center/Panel/Items"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "AI player"
+
+[node name="MainMenu" type="Button" parent="Shade/Center/Panel/Items"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Main Menu"

@@ -426,7 +426,7 @@ func dismiss_attack_presentation() -> void:
 	if not _attack_presentation_active: return
 	_attack_presentation_active = false
 	_set_target_presented(false)
-	await get_tree().create_timer(0.2).timeout
+	await get_tree().create_timer(0.2, false).timeout
 	if _attack_presentation_active:
 		return
 	if _ai_turn_active and is_instance_valid(current_unit):

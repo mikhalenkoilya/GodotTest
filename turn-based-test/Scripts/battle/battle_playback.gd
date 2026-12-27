@@ -37,7 +37,7 @@ static func play(map: TileMapLayer, ui: Node, actors: Dictionary[int, Actor],
 			Type.BUFF:
 				StatusPopup.spawn(map.get_tree(), actor.global_position, event.name)
 	if presented:
-		await map.get_tree().create_timer(0.45).timeout
+		await map.get_tree().create_timer(0.45, false).timeout
 		await ui.dismiss_attack_presentation()
 
 ## Also used on spawn and when playback is skipped. Keep the same display
