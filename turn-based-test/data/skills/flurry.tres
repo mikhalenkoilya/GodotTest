@@ -8,8 +8,8 @@
 [resource]
 script = ExtResource("2_sibid")
 display_name = "Flurry"
-animation = &"flurry"
 description = "Unleashes a rapid flurry of 3 strikes on an adjacent target. Each strike deals 0.7x ATK physical damage. Armor is stripped per hit."
+animation = &"flurry"
 cooldown = 3
 attack_pattern = ExtResource("1_y48fx")
 effects = Array[ExtResource("1_o41u5")]([ExtResource("2_y48fx")])

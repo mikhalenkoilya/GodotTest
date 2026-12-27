@@ -3,11 +3,11 @@
 [ext_resource type="Script" uid="uid://b217idjjy25pn" path="res://Scripts/class_data.gd" id="1_td03q"]
 [ext_resource type="Resource" uid="uid://bgrd7suqf07rr" path="res://data/AttackShapes/square_3x3.tres" id="1_xar71"]
 [ext_resource type="Script" uid="uid://cqmosy6l3e36c" path="res://Scripts/skill_data.gd" id="2_qp7gk"]
-[ext_resource type="SpriteFrames" path="res://data/abilities/murmillo.tres" id="4_gw3kf"]
-[ext_resource type="Texture2D" path="res://data/classes/art/MurmilloTeamMask.png" id="team_mask"]
-[ext_resource type="Texture2D" path="res://data/classes/art/MurmilloPortrait.png" id="6_2g07x"]
-[ext_resource type="Texture2D" path="res://data/classes/art/MurmilloArt.png" id="7_art"]
-[ext_resource type="Resource" path="res://data/skills/shield_bash.tres" id="6_shldb"]
+[ext_resource type="SpriteFrames" uid="uid://5uef4lbav070" path="res://data/abilities/murmillo.tres" id="4_gw3kf"]
+[ext_resource type="Texture2D" uid="uid://cnkwdgieemwlv" path="res://data/classes/art/MurmilloPortrait.png" id="6_2g07x"]
+[ext_resource type="Resource" uid="uid://3wmnsyo6rj7x" path="res://data/skills/shield_bash.tres" id="6_shldb"]
+[ext_resource type="Texture2D" uid="uid://0lv0b3nfshvs" path="res://data/classes/art/MurmilloArt.png" id="7_art"]
+[ext_resource type="Texture2D" uid="uid://r0f440wbp3jg" path="res://data/classes/art/MurmilloTeamMask.png" id="team_mask"]
 
 [resource]
 script = ExtResource("1_td03q")
