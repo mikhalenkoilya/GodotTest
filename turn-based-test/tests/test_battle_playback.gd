@@ -1,8 +1,8 @@
 extends GutTest
 
 const TurnManager = preload("res://Scripts/TurnManager.gd")
-const HUD = preload("res://scenes/CombatUI.tscn")
-const FLURRY = preload("res://data/skills/flurry.tres")
+# Load fixtures when GUT creates the suite, after editor script discovery.
+var flurry: SkillData = load("res://data/skills/flurry.tres")
 
 var tm: TurnManager
 var hud: Node
@@ -12,7 +12,7 @@ var defender: Actor
 func before_each():
 	var world := Node2D.new()
 	add_child_autofree(world)
-	hud = HUD.instantiate()
+	hud = load("res://scenes/CombatUI.tscn").instantiate()
 	world.add_child(hud)
 	var map := TileMapLayer.new()
 	map.tile_set = TileSet.new()
@@ -21,7 +21,7 @@ func before_each():
 	map.add_child(tm)
 	attacker = _spawn(true, Vector2i.ZERO)
 	defender = _spawn(false, Vector2i.RIGHT)
-	attacker.class_data.skills.append(FLURRY)
+	attacker.class_data.skills.append(flurry)
 	tm.start_battle()
 
 func _spawn(friendly: bool, cell: Vector2i) -> Actor:
@@ -74,8 +74,8 @@ func test_each_skill_plays_its_own_one_shot():
 			player.free()
 
 func test_fallen_gladiator_stays_below_a_fighter_entering_the_cell():
-	var fighter: Actor = preload("res://scenes/actor_player.tscn").instantiate()
-	fighter.class_data = preload("res://data/classes/Murmillo.tres")
+	var fighter: Actor = load("res://scenes/actor_player.tscn").instantiate()
+	fighter.class_data = load("res://data/classes/Murmillo.tres")
 	fighter.position = tm.tile_map.map_to_local(Vector2i.DOWN)
 	tm.tile_map.add_child(fighter)
 	tm.register_actor(fighter)
@@ -108,8 +108,8 @@ func test_fallen_gladiator_stays_below_a_fighter_entering_the_cell():
 func test_team_colors_are_local_to_each_gladiator():
 	var fighters: Array[Actor] = []
 	for friendly in [true, false]:
-		var fighter: Actor = preload("res://scenes/actor_player.tscn").instantiate()
-		fighter.class_data = preload("res://data/classes/Murmillo.tres")
+		var fighter: Actor = load("res://scenes/actor_player.tscn").instantiate()
+		fighter.class_data = load("res://data/classes/Murmillo.tres")
 		fighter.show_bars = false
 		fighter.is_friendly = friendly
 		add_child_autofree(fighter)
@@ -128,13 +128,13 @@ func test_team_colors_are_local_to_each_gladiator():
 	assert_eq(enemy.material.get_shader_parameter("base_color"), Actor.ENEMY_PALETTE[1])
 
 func test_murmillo_shield_bash_uses_its_own_clip_and_recovers():
-	var fighter: Actor = preload("res://scenes/actor_player.tscn").instantiate()
-	fighter.class_data = preload("res://data/classes/Murmillo.tres")
+	var fighter: Actor = load("res://scenes/actor_player.tscn").instantiate()
+	fighter.class_data = load("res://data/classes/Murmillo.tres")
 	fighter.show_bars = false
 	add_child_autofree(fighter)
 	var actors: Dictionary[int, Actor] = {1: fighter, 2: defender}
 	var cast := BattleEvent.new(BattleEvent.Type.SKILL, 1, 2)
-	cast.animation = preload("res://data/skills/shield_bash.tres").animation
+	cast.animation = load("res://data/skills/shield_bash.tres").animation
 	var clips: Array[StringName] = []
 	fighter.sprite.animation_changed.connect(func(): clips.append(fighter.sprite.animation))
 	await BattlePlayback.play(tm.tile_map, null, actors, [cast, BattleEvent.new(BattleEvent.Type.ATTACK, 1, 2)])
@@ -146,8 +146,8 @@ func test_card_lists_active_statuses_during_playback_and_clears_on_refresh():
 	card.bind(defender.display_state)
 	assert_false(card.status_label.visible)
 	var event := BattleEvent.new(BattleEvent.Type.STATUS, attacker.battle_id, defender.battle_id, Vector2i.RIGHT, "Slow")
-	event.statuses_after.append(preload("res://data/effects/root_status.tres").duplicate())
-	event.statuses_after.append(preload("res://data/effects/slow_status.tres").duplicate())
+	event.statuses_after.append(load("res://data/effects/root_status.tres").duplicate())
+	event.statuses_after.append(load("res://data/effects/slow_status.tres").duplicate())
 	event.statuses_after[1].duration = 2
 	await BattlePlayback.play(tm.tile_map, hud, tm._actor_lookup(), [event])
 	assert_true(card.status_label.visible)
@@ -175,7 +175,7 @@ func test_enemy_preview_only_outlines_exposed_edges_and_preserves_moves():
 
 func test_preview_includes_ready_net_even_when_disarmed_but_respects_cooldown():
 	var enemy := tm.battle_state.units[defender.battle_id]
-	var net := preload("res://data/skills/net.tres")
+	var net: SkillData = load("res://data/skills/net.tres")
 	enemy.class_data.skills.append(net)
 	enemy.is_disarmed = true
 	enemy.class_data.move_range = 1
@@ -217,7 +217,7 @@ func test_damage_preview_tracks_selection_without_applying_hits():
 	assert_almost_eq(card._armor_loss.anchor_left, 0.2, 0.001)
 	assert_eq(card._armor_loss.anchor_right, 1.0)
 	assert_false(card._hp_loss.visible)
-	tm._on_skill_selected(FLURRY)
+	tm._on_skill_selected(flurry)
 	tm._set_damage_preview(defender)
 	assert_eq(bars._preview.armor, 0)
 	assert_eq(bars._preview.health, 0)
@@ -267,7 +267,7 @@ func test_hud_uses_detached_units_and_emits_skill_intent():
 	assert_eq(tm.battle_state.units[1].health, 5)
 	assert_true(tm.battle_state.units[1].cooldowns.is_empty())
 	hud.skill_container.get_child(1).pressed.emit()
-	assert_eq(tm.selected_skill, FLURRY)
+	assert_eq(tm.selected_skill, flurry)
 	assert_eq(tm.current_phase, BattleState.Phase.ATTACK)
 	tm._cancel_current_action()
 	assert_eq(hud.current_unit.health, 5)
@@ -275,7 +275,7 @@ func test_hud_uses_detached_units_and_emits_skill_intent():
 
 func test_replaying_hit_sets_exact_values_without_resolving_damage_again():
 	var simulation := tm.capture_battle_state()
-	var events := BattleRules.apply(simulation, BattleAction.cast(1, FLURRY, 2))
+	var events := BattleRules.apply(simulation, BattleAction.cast(1, flurry, 2))
 	var actors := tm._actor_lookup()
 	var hits: Array[BattleEvent] = [events[1], events[2]]
 	hud.update_target_stats(defender.display_state)
@@ -293,7 +293,7 @@ func _check_victory(animated: bool) -> void:
 	watch_signals(tm)
 	watch_signals(defender)
 	var expected := tm.capture_battle_state()
-	BattleRules.apply(expected, BattleAction.cast(1, FLURRY, 2))
+	BattleRules.apply(expected, BattleAction.cast(1, flurry, 2))
 	hud.skill_container.get_child(1).pressed.emit()
 	await tm._handle_left_click(Vector2i.RIGHT)
 	assert_eq(tm.battle_state.result, expected.result)
@@ -326,7 +326,7 @@ func test_hover_fade_cannot_hide_a_new_attack():
 
 func _taunt_player(move_range: int) -> void:
 	tm.playback_enabled = false
-	var taunt := preload("res://data/skills/taunt.tres")
+	var taunt: SkillData = load("res://data/skills/taunt.tres")
 	defender.class_data.skills.append(taunt)
 	attacker.class_data.move_range = move_range
 	var state := tm.battle_state
