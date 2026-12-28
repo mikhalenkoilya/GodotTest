@@ -9,18 +9,34 @@ const BLOCKED_TILE := Color("#363e48")
 @onready var preview: Control = %Preview
 
 func _ready() -> void:
-	SquadManager.enemy_squad_classes = SquadManager.generate_random_enemy_squad()
+	var format := OptionButton.new()
+	format.add_item("3v3    /    8×8")
+	format.add_item("4v4    /    10×10")
+	format.select(SquadManager.squad_classes.size() - 3)
+	$Layout/Arena.add_child(format)
+	format.item_selected.connect(_format_changed)
+	SquadManager.enemy_squad_classes = SquadManager.generate_random_enemy_squad(SquadManager.squad_classes.size())
+	var large := SquadManager.squad_classes.size() == 4
 	_spawn_character_cards(%PlayerCards, SquadManager.squad_classes)
 	_spawn_character_cards(%EnemyCards, SquadManager.enemy_squad_classes)
-	_setup_selector(%Background, Arena.BACKGROUNDS.keys(), SquadManager.arena_background)
-	_setup_selector(%ObstacleMap, Arena.LAYOUTS.keys(), SquadManager.obstacle_map)
+	_setup_selector(%Background, Arena.PROVINCES.keys() if large else Arena.BACKGROUNDS.keys(), SquadManager.arena_background)
+	_setup_selector(%ObstacleMap, Arena.LARGE.keys() if large else Arena.LAYOUTS.keys(), SquadManager.obstacle_map)
+	_update_arena(0)
 	preview.draw.connect(_draw_preview)
 	%StartBattleButton.pressed.connect(_on_start_battle_pressed)
+
+func _format_changed(index: int) -> void:
+	var squad := SquadManager.squad_classes
+	if index == 0:
+		squad.resize(3)
+	else:
+		squad.append(SquadManager.available_classes.filter(func(role): return role not in squad).pick_random())
+	get_tree().reload_current_scene()
 
 func _setup_selector(button: OptionButton, options: Array, current: String) -> void:
 	for option in options:
 		button.add_item(option)
-	button.select(options.find(current))
+	button.select(maxi(0, options.find(current)))
 	button.item_selected.connect(_update_arena)
 
 func _update_arena(_index: int) -> void:
@@ -30,7 +46,7 @@ func _update_arena(_index: int) -> void:
 
 func _draw_preview() -> void:
 	var obstacles := Arena.obstacle_cells(SquadManager.obstacle_map)
-	var bounds := BattleState.DEFAULT_ARENA
+	var bounds := Rect2i(0, 0, 10, 10) if SquadManager.squad_classes.size() == 4 else BattleState.DEFAULT_ARENA
 	var tile := preview.size / Vector2(bounds.size)
 	for x in bounds.size.x:
 		for y in bounds.size.y:
@@ -42,6 +58,9 @@ func _spawn_character_cards(container: HBoxContainer, squad: Array[String]) -> v
 	for i in range(squad.size()):
 		var card = CHARACTER_CARD_SCENE.instantiate()
 		container.add_child(card)
+		if squad.size() == 4:
+			card.custom_minimum_size.x = 138
+			card.sprite_rect.custom_minimum_size.y = 138
 		card.setup(i, squad)
 
 func _on_start_battle_pressed() -> void:

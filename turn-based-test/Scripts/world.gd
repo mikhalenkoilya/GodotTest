@@ -27,6 +27,14 @@ var campaign_ids := {}
 
 func _ready() -> void:
 	var tiles: TileMapLayer = $Tiles
+	var count := Campaign.team_size() if Campaign.fighting else SquadManager.squad_classes.size()
+	if count == 4:
+		var floor_layer: TileMapLayer = $Tiles/BackGroundLayer
+		for x in 10:
+			for y in 10:
+				var src := Vector2i(x % 8, y % 8)
+				floor_layer.set_cell(Vector2i(x, y), floor_layer.get_cell_source_id(src), floor_layer.get_cell_atlas_coords(src), floor_layer.get_cell_alternative_tile(src))
+		turn_manager.arena_bounds = Rect2i(0, 0, 10, 10)
 	var bounds: Rect2i = turn_manager.arena_bounds
 	var size := Vector2(tiles.tile_set.tile_size)
 	var first := tiles.map_to_local(bounds.position) - size * 0.5
@@ -48,7 +56,7 @@ func _ready() -> void:
 
 func _spawn_squad() -> void:
 	if Campaign.fighting:
-		for i in range(3):
+		for i in Campaign.team_size():
 			var id: int = Campaign.data.squad[i]
 			var fighter := _create_actor(Campaign.stats(id), true, i)
 			add_child(fighter)
@@ -89,7 +97,10 @@ func _create_actor(class_data: ClassData, friendly: bool, index: int) -> Actor:
 	var spawn_point_name = ("SpawnPoint_" if friendly else "EnemySpawnPoint_") + str(index)
 	var spawn_point = get_node_or_null(spawn_point_name)
 	
-	if spawn_point:
+	if turn_manager.arena_bounds.size.x == 10:
+		var cell := Vector2i(0 if friendly else 9, 2 * index + (1 if friendly else 2))
+		new_actor.global_position = $Tiles.to_global($Tiles.map_to_local(cell))
+	elif spawn_point:
 		new_actor.global_position = spawn_point.global_position
 	else:
 		push_warning("Spawn point '%s' not found! Using fallback." % spawn_point_name)
@@ -186,7 +197,7 @@ func _on_new_battle_pressed() -> void:
 			child.queue_free()
 	
 	turn_manager.reset_battle()
-	SquadManager.randomize_teams()
+	SquadManager.randomize_teams(SquadManager.squad_classes.size())
 	_spawn_squad()
 	start_battle()
 	print("✅ New battle started!")
@@ -227,7 +238,12 @@ func _show_map(background: String, map_name: String) -> void:
 	if not floor_image:
 		_create_map_layers()
 	_clear_obstacles()
-	var art: Dictionary = Arena.BACKGROUNDS[background]
+	var art: Dictionary
+	if Arena.PROVINCES.has(background):
+		art = {"floor":Arena.PROVINCES[background], "grid":Color(0.27, 0.13, 0.06, 0.5),
+			"obstacle":Arena.BACKGROUNDS[Arena.PIT].obstacle, "scale":0.65}
+	else:
+		art = Arena.BACKGROUNDS[background]
 	floor_image.texture = art.floor
 	$Tiles/BackGroundLayer.self_modulate = art.grid
 	var tiles: TileMapLayer = $Tiles
@@ -249,6 +265,11 @@ func _show_map(background: String, map_name: String) -> void:
 func start_battle() -> void:
 	if Campaign.fighting:
 		_show_map(Campaign.data.venue, Campaign.data.layout)
+	elif SquadManager.quick_battle and SquadManager.squad_classes.size() == 4:
+		if SquadManager.quick_map.is_empty():
+			SquadManager.quick_map = Arena.LARGE.keys().pick_random()
+			SquadManager.arena_background = Arena.PROVINCES.keys().pick_random()
+		_show_map(SquadManager.arena_background, SquadManager.quick_map)
 	elif SquadManager.quick_battle:
 		if SquadManager.quick_map.is_empty():
 			SquadManager.quick_map = QUICK_MAPS.keys().pick_random()

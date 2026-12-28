@@ -5,6 +5,7 @@ extends Control
 
 func _ready() -> void:
 	Campaign.fighting = false
+	$MainMenuContainer/LargeBattle.pressed.connect(_on_quick_battle_button_pressed.bind(4))
 	$MainMenuContainer/Campaign.pressed.connect(_campaign)
 	var ai_player: CheckButton = $OptionsContainer/AIPlayer
 	ai_player.button_pressed = SquadManager.ai_player
@@ -29,10 +30,10 @@ func _on_set_battle_button_pressed() -> void:
 	SquadManager.quick_battle = false
 	get_tree().change_scene_to_file("res://scenes/pre_combat_screen.tscn")
 
-func _on_quick_battle_button_pressed() -> void:
+func _on_quick_battle_button_pressed(count := 3) -> void:
 	SquadManager.quick_battle = true
 	print("⚔️ Quick Battle pressed!")
-	SquadManager.randomize_teams()
+	SquadManager.randomize_teams(count)
 	print("🎲 Player squad: ", SquadManager.squad_classes)
 	get_tree().change_scene_to_file("res://scenes/world.tscn")
 

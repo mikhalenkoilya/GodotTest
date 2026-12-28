@@ -35,13 +35,17 @@ offset_transform_enabled = true
 theme_override_constants/separation = 20
 alignment = 1
 
-[node name="Campaign" type="Button" parent="MainMenuContainer"]
+[node name="Campaign" type="Button" parent="MainMenuContainer" unique_id=1965027347]
 layout_mode = 2
 text = "Campaign"
 
 [node name="QuickBattleButton" type="Button" parent="MainMenuContainer" unique_id=89647039]
 layout_mode = 2
-text = "Quick Battle"
+text = "Quick Battle 3v3"
+
+[node name="LargeBattle" type="Button" parent="MainMenuContainer" unique_id=1656675722]
+layout_mode = 2
+text = "Quick Battle 4v4"
 
 [node name="SetBattleButton" type="Button" parent="MainMenuContainer" unique_id=1040058623]
 layout_mode = 2

@@ -6,7 +6,7 @@ func _initialize() -> void:
 func run() -> void:
 	var c = root.get_node("Campaign")
 	c.save_path = "user://act2_test_%d.save" % OS.get_process_id()
-	c.new_run()
+	c.new_run(2)
 	assert(not c.save_error)
 	assert(c.distinct().size() == 4 and c.data.gold == 100)
 	var role = c.data.roster[1].role
@@ -36,13 +36,13 @@ func run() -> void:
 		c.data.pending = true
 		c.resolve(true, [])
 	assert(c.data.status == "complete")
-	c.new_run()
+	c.new_run(2)
 	c.data.gold = 0
 	for i in 2:
 		c.data.pending = true
 		c.resolve(false, [1, 2, 3])
 	assert(c.data.status == "lost")
-	c.new_run()
+	c.new_run(2)
 	c.data.battles = 3
 	c.roll_encounter()
 	assert(c.sine_missio())
@@ -58,7 +58,7 @@ func run() -> void:
 	assert(c.distinct().size() == 3 and c.data.gold == 0)
 	c.dismiss(3, true)
 	assert(c.data.roster.has(3))
-	c.new_run()
+	c.new_run(2)
 	c.data.roster.erase(1)
 	c.data.roster.erase(2)
 	c.data.roster.erase(3)
@@ -66,7 +66,7 @@ func run() -> void:
 	assert(not c.can_hire(c.data.offer))
 	assert(c.can_hire(c.data.offer, true))
 	assert(c.CLASSES.filter(func(r): return c.can_hire(r)).size() == 4)
-	c.new_run()
+	c.new_run(2)
 	change_scene_to_file("res://scenes/main_menu.tscn")
 	await scene_changed
 	current_scene.get_node("MainMenuContainer/Campaign").pressed.emit()
@@ -86,7 +86,7 @@ func run() -> void:
 	hub.refresh()
 	await process_frame
 	assert(hub.roster_scroll.get_v_scroll_bar().visible)
-	c.new_run()
+	c.new_run(2)
 	var card := UnitCard.new()
 	root.add_child(card)
 	var unit := UnitState.new()
@@ -131,6 +131,109 @@ func run() -> void:
 	assert(current_scene.scene_file_path == c.HUB)
 	assert(c.data.wins == 1 and not c.data.roster.has(1) and not c.data.pending)
 	assert(c.stats(2).max_hp == normal_hp)
+	c.new_run(2)
+	for i in 5:
+		c.data.pending = true
+		c.resolve(true, [])
+	c.data.erase("act")
+	c.data.roster[1].injury = 2
+	c.save()
+	c.restore()
+	current_scene.refresh()
+	c.advance("Sagittarius")
+	assert(c.data.gold == 350 and c.data.roster[1].injury == 2 and c.data.battles == 5)
+	assert(c.team_size() == 4 and c.data.squad.size() == 4)
+	c.treat(1)
+	assert(c.data.gold == 310 and c.data.roster[1].injury == 0)
+	c.hire("Velites")
+	assert(c.data.gold == 160)
+	for i in 7:
+		assert(c.data.choices.size() == 2 and not c.sine_missio())
+		c.select_encounter(1)
+		c.data.pending = true
+		c.resolve(true, [])
+		if i == 0:
+			assert(c.data.offer in c.pool_classes())
+	assert(c.data.enemies == c.CHAMPIONS and c.data.gold == 860)
+	c.data.pending = true
+	c.resolve(false, [])
+	assert(c.data.enemies == c.CHAMPIONS and c.data.gold == 885)
+	c.data.pending = true
+	c.resolve(true, [])
+	assert(c.data.status == "complete" and c.data.gold == 1135)
+	c.new_run(2)
+	for i in 20:
+		c.recruit("Thraex")
+	c.data.status = "complete"
+	c.release_for_invitation(24)
+	c.advance("Scissor")
+	assert(c.data.roster.size() == 24 and c.provincial())
+	c.new_run(2)
+	c.data.status = "complete"
+	c.data.gold = 0
+	c.data.roster.erase(1)
+	c.data.roster.erase(2)
+	c.data.squad = [3]
+	c.advance("Sagittarius")
+	assert(c.data.status == "lost")
+	c.start_settings.starting_act = 3
+	c.new_run()
+	assert(c.distinct().size() == 4 and c.pool_classes().size() == 11)
+	assert(c.data.squad.size() == 4 and c.data.gold == 100)
+	c.select_encounter(1)
+	var selected = c.data.venue
+	c.data = {}
+	c.restore()
+	assert(c.data.selected == 1 and c.data.venue == selected)
+	current_scene.refresh()
+	await process_frame
+	await process_frame
+	for panel in current_scene.get_node("Page").get_children():
+		assert(panel.position.y + panel.size.y <= 876)
+	c.deploy()
+	await scene_changed
+	await process_frame
+	assert(current_scene.turn_manager.arena_bounds == Rect2i(0,0,10,10))
+	assert(current_scene.turn_manager.battle_state.units.size() == 8)
+	assert(current_scene.floor_image.texture == c.ARENA.PROVINCES[c.data.venue])
+	current_scene.turn_manager.game_over.emit(true)
+	await scene_changed
+	assert(c.data.gold == 200 and c.data.wins == 1)
+	change_scene_to_file("res://scenes/main_menu.tscn")
+	await scene_changed
+	current_scene.get_node("MainMenuContainer/LargeBattle").pressed.emit()
+	await scene_changed
+	assert(current_scene.turn_manager.battle_state.units.size() == 8)
+	change_scene_to_file("res://scenes/pre_combat_screen.tscn")
+	await scene_changed
+	await process_frame
+	await process_frame
+	var cards = current_scene.get_node("%EnemyCards")
+	assert(cards.get_child_count() == 4)
+	assert(current_scene.get_global_rect().encloses(cards.get_global_rect()))
+	current_scene._format_changed(0)
+	await scene_changed
+	assert(current_scene.get_node("%PlayerCards").get_child_count() == 3)
+	current_scene._format_changed(1)
+	await scene_changed
+	assert(current_scene.get_node("%PlayerCards").get_child_count() == 4)
+	root.get_node("SquadManager").quick_battle = false
+	current_scene._on_start_battle_pressed()
+	await scene_changed
+	var manager = current_scene.turn_manager
+	assert(manager.battle_state.units.size() == 8)
+	var spawns := []
+	for fighter in manager.battle_state.units.values():
+		assert(fighter.cell not in spawns and manager.battle_state.contains(fighter.cell))
+		spawns.append(fighter.cell)
+	manager.reset_battle()
+	for layout in c.ARENA.LARGE:
+		current_scene._show_map("Capua", layout)
+		var board = manager.capture_battle_state()
+		var blocked = c.ARENA.obstacle_cells(layout)
+		for cell in spawns:
+			assert(cell not in blocked)
+		assert(BattleGrid.reachable(board, Vector2i.ZERO, 100).size() == 99 - blocked.size())
 	DirAccess.remove_absolute(c.save_path)
-	print("Act II tests passed")
+	print("Act II and III tests passed")
 	quit()

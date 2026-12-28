@@ -100,9 +100,12 @@ func refresh() -> void:
 	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	d = Campaign.data
 	var bar := row(panel(Rect2(36, 30, 1208, 82)))
-	label(bar, "ACT II    /    Fighting Pits", 26, GOLD).size_flags_horizontal = SIZE_EXPAND_FILL
+	label(bar, "ACT III    /    Provincial Arenas" if Campaign.provincial() else "ACT II    /    Fighting Pits", 23, GOLD).size_flags_horizontal = SIZE_EXPAND_FILL
 	if not d.is_empty():
-		label(bar, "%d / 5 wins     •     %d defeats     •     %d Sestertii    " % [d.wins, d.battles - d.wins, d.gold], 18)
+		var progress := "%d / %d wins" % [d.wins, 7 if Campaign.provincial() else 5]
+		if Campaign.championship():
+			progress = "Champion" if d.wins == 8 else "Championship"
+		label(bar, "%s   •   %d defeats   •   %d Sestertii" % [progress, d.battles - d.get("act_start", 0) - d.wins, d.gold], 16)
 	button(bar, "New campaign", func(): confirm_action("Replace the current campaign and its autosave?", restart))
 	button(bar, "Main menu", func(): get_tree().change_scene_to_file("res://scenes/main_menu.tscn"))
 	if Campaign.save_error:
@@ -137,11 +140,14 @@ func restart() -> void:
 	refresh()
 
 func results() -> void:
+	if d.status == "complete" and not Campaign.provincial():
+		invitation()
+		return
 	var box := panel(Rect2(310, 210, 660, 480))
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	var title := "Battle results"
 	if d.status == "complete":
-		title = "Act II complete"
+		title = "Act III complete"
 	elif d.status == "lost":
 		title = "Game over"
 	label(box, title, 32, GOLD)
@@ -152,9 +158,32 @@ func results() -> void:
 			Campaign.save()
 			refresh(), false, true)
 	elif d.status == "complete":
-		label(box, "Five victories. Your Ludus has earned a place in the arenas.\nCampaign progress saved.", 17, JADE)
+		label(box, "Your Ludus has won the provincial championship.\nCampaign progress saved.", 17, JADE)
 	else:
-		label(box, "You cannot field or hire three distinct classes.", 18, RISK)
+		label(box, "You cannot field or hire a full squad of distinct classes.", 18, RISK)
+
+func invitation() -> void:
+	var box := panel(Rect2(260, 100, 760, 670))
+	label(box, "Act II complete   /   Provincial invitation", 27, GOLD)
+	label(box, d.report, 16)
+	if d.roster.size() == Campaign.CAPACITY:
+		label(box, "Sell one contract to make room for your free gladiator.", 17, MUTED)
+		var scroll := ScrollContainer.new()
+		scroll.size_flags_vertical = SIZE_EXPAND_FILL
+		box.add_child(scroll)
+		var list := VBoxContainer.new()
+		scroll.add_child(list)
+		for id in d.roster:
+			var g: Dictionary = d.roster[id]
+			button(list, "Sell %s   /   %s   +%d" % [g.title, g.role, Campaign.sale_price(id)], confirm_action.bind("Sell %s permanently?" % g.title, change.bind(Campaign.release_for_invitation.bind(id))))
+		return
+	label(box, "Choose one free gladiator to enter the 4v4 provincial games.", 18)
+	for role in Campaign.NEW_CLASSES:
+		var line := row(box)
+		var unit: ClassData = load("res://data/classes/%s.tres" % role)
+		portrait(line, unit, 60)
+		label(line, attributes(unit), 15).size_flags_horizontal = SIZE_EXPAND_FILL
+		button(line, role, confirm_action.bind("Enter Act III with %s?" % role, change.bind(Campaign.advance.bind(role))))
 
 func portrait(parent: Node, stats: ClassData, width: int) -> void:
 	var art := TextureRect.new()
@@ -174,7 +203,9 @@ func show_roster() -> void:
 	button(header, "Battle preview" if market else "Visit market", func():
 		market = not market
 		refresh())
-	label(box, "Squad  %d / 3     •     One per class. Rest an injured fighter for one battle." % d.squad.size(), 16, MUTED)
+	label(box, "Squad  %d / %d    •    One per class. Bench injuries for one fight." % [d.squad.size(), Campaign.team_size()], 16, MUTED)
+	if Campaign.provincial():
+		label(box, "Infirmary    /    Treat an injury immediately for 40 Sestertii.", 15, JADE)
 	roster_scroll = ScrollContainer.new()
 	roster_scroll.size_flags_vertical = SIZE_EXPAND_FILL
 	box.add_child(roster_scroll)
@@ -197,10 +228,12 @@ func show_roster() -> void:
 			label(info, "+2 HP included for next battle", 14, GOLD)
 		var chosen: bool = id in d.squad
 		button(line, "Bench" if chosen else "Select", change.bind(Campaign.toggle.bind(id)), not chosen and not Campaign.can_select(id), chosen)
+		if Campaign.provincial() and g.injury:
+			button(info, "Treat 40", confirm_action.bind("Heal %s for 40 Sestertii?" % g.title, change.bind(Campaign.treat.bind(id))), not Campaign.can_treat(id))
 		var price := Campaign.sale_price(id)
 		var actions := VBoxContainer.new()
 		line.add_child(actions)
-		var locked := Campaign.distinct(id).size() < 3
+		var locked := Campaign.distinct(id).size() < Campaign.team_size()
 		button(actions, "Sell %d" % price, confirm_action.bind("Sell %s for %d Sestertii?" % [g.title, price], change.bind(Campaign.sell.bind(id))), locked)
 		var message := "Grant %s freedom permanently? No sale income.\nRemaining fighters gain +2 HP for the next battle only.\nThis bonus does not stack." % g.title
 		button(actions, "Set free", confirm_action.bind(message, change.bind(Campaign.dismiss.bind(id, true))), locked)
@@ -214,20 +247,32 @@ func change(action: Callable) -> void:
 func show_market(box: VBoxContainer) -> void:
 	label(box, "Gladiator market", 24, GOLD)
 	var full: bool = d.roster.size() >= Campaign.CAPACITY
-	label(box, "Roster full. Sell a fighter to make room." if full else "Hire any class for 100 Sestertii.", 17, MUTED)
-	if Campaign.distinct().size() < 3:
+	label(box, "Roster full. Sell a fighter to make room." if full else "Hire a gladiator at base level.", 17, MUTED)
+	if Campaign.distinct().size() < Campaign.team_size():
 		label(box, "Hire missing classes to restore your squad.", 16, GOLD)
-	for role in Campaign.CLASSES:
-		var line := row(box)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	box.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	for role in Campaign.pool_classes():
+		var line := row(list)
 		portrait(line, load("res://data/classes/%s.tres" % role), 64)
 		label(line, role, 19).size_flags_horizontal = SIZE_EXPAND_FILL
-		button(line, "Hire 100", change.bind(Campaign.hire.bind(role)), not Campaign.can_hire(role))
+		button(line, "Hire %d" % Campaign.price(role), change.bind(Campaign.hire.bind(role)), not Campaign.can_hire(role))
 	if d.offer != "":
 		button(box, "Claim free " + d.offer, change.bind(Campaign.hire.bind(d.offer, true)), not Campaign.can_hire(d.offer, true), true)
 		label(box, "Replaced in %d battle(s)" % (3 - d.battles % 3), 16, MUTED)
 
 func preview(box: VBoxContainer) -> void:
-	if Campaign.sine_missio():
+	if Campaign.championship():
+		label(box, "Championship    /    4 vs 4", 22, GOLD)
+	elif Campaign.provincial():
+		var choices := row(box)
+		for i in d.choices.size():
+			button(choices, d.choices[i].venue, change.bind(Campaign.select_encounter.bind(i)), false, d.selected == i)
+	elif Campaign.sine_missio():
 		label(box, "SINE MISSIO    /    3 vs 3", 24, RISK)
 	else:
 		label(box, "Next fight    /    3 vs 3", 24, GOLD)
@@ -239,21 +284,22 @@ func preview(box: VBoxContainer) -> void:
 	grid.size_flags_horizontal = SIZE_SHRINK_CENTER
 	box.add_child(grid)
 	var obstacles := Campaign.ARENA.obstacle_cells(d.layout)
-	for i in 64:
+	var width := 10 if Campaign.provincial() else 8
+	for i in width * width:
 		var tile := ColorRect.new()
-		tile.custom_minimum_size = Vector2(21, 21)
-		tile.color = GOLD if Vector2i(i % 8, i / 8) in obstacles else Color("494341")
+		tile.custom_minimum_size = Vector2(14, 14) if Campaign.provincial() else Vector2(21, 21)
+		tile.color = GOLD if Vector2i(i % width, i / width) in obstacles else Color("494341")
 		grid.add_child(tile)
 	label(box, "Gold tiles mark obstacles", 14, MUTED).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for role in d.enemies:
 		var stats: ClassData = load("res://data/classes/%s.tres" % role)
 		var line := row(box)
-		portrait(line, stats, 60)
+		portrait(line, stats, 48 if Campaign.provincial() else 60)
 		var info := VBoxContainer.new()
 		line.add_child(info)
 		label(info, role, 18)
 		label(info, attributes(stats), 15, MUTED)
-	label(box, "Victory  +50    /    Defeat  +10 Sestertii", 16, GOLD)
+	label(box, "Victory  +%d    /    Defeat  +%d Sestertii" % [Campaign.reward_for(true), Campaign.reward_for(false)], 16, GOLD)
 	var risk := []
 	for id in d.squad:
 		if d.roster[id].injury:
@@ -261,8 +307,8 @@ func preview(box: VBoxContainer) -> void:
 	if Campaign.sine_missio():
 		label(box, "Every knockout means permanent death.", 16, RISK)
 	else:
-		label(box, "Injured fighters risk permanent death." if risk else "Select three fighters to deploy.", 16, RISK if risk else MUTED)
-	button(box, "Enter arena", deploy.bind(risk), d.squad.size() != 3, true)
+		label(box, "Injured fighters risk permanent death." if risk else "Select a full squad to deploy.", 16, RISK if risk else MUTED)
+	button(box, "Enter arena", deploy.bind(risk), d.squad.size() != Campaign.team_size(), true)
 
 func deploy(risk: Array) -> void:
 	if Campaign.sine_missio():

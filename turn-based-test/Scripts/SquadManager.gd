@@ -58,10 +58,10 @@ func generate_random_unique_squad(count: int) -> Array[String]:
 func generate_random_enemy_squad(count: int = 3) -> Array[String]:
 	return generate_random_unique_squad(count)
 
-func randomize_teams() -> void:
+func randomize_teams(count := 3) -> void:
 	quick_map = ""
-	squad_classes = generate_random_unique_squad(3)
-	enemy_squad_classes = generate_random_enemy_squad()
+	squad_classes = generate_random_unique_squad(count)
+	enemy_squad_classes = generate_random_enemy_squad(count)
 
 # Get the ClassData resource for a specific squad slot
 func get_class_data(slot_index: int, squad: Array[String]) -> ClassData:

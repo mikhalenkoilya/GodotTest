@@ -42,10 +42,25 @@ const LAYOUTS := {
 	"Gauntlet": [Vector2i(2, 1), Vector2i(2, 2), Vector2i(2, 3), Vector2i(3, 3), Vector2i(3, 5), Vector2i(3, 6)],
 }
 
+const PROVINCES := {
+	"Capua": preload("res://data/quick_battle/art/capua.png"),
+	"Coastal Arena": preload("res://data/quick_battle/art/coastal.png"),
+	"Garrison": preload("res://data/quick_battle/art/garrison.png"),
+}
+const LARGE := {
+	"Open Sand": [],
+	"Twin Columns": [Vector2i(4, 3)],
+	"Four Pillars": [Vector2i(3, 3), Vector2i(3, 6)],
+	"Broken Colonnade": [Vector2i(3, 1), Vector2i(3, 3), Vector2i(3, 6)],
+	"Central Monument": [Vector2i(4, 4), Vector2i(4, 5)],
+}
+
 static func obstacle_cells(layout: String) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
-	var last := BattleState.DEFAULT_ARENA.end - Vector2i.ONE
-	for cell: Vector2i in LAYOUTS[layout]:
+	var large := LARGE.has(layout)
+	var last := Vector2i(9, 9) if large else Vector2i(7, 7)
+	var half: Array = LARGE[layout] if large else LAYOUTS[layout]
+	for cell: Vector2i in half:
 		cells.append(cell)
 		cells.append(last - cell)
 	return cells
