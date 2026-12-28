@@ -39,6 +39,17 @@ var _last_armor: int = -1
 var _last_max_hp: int = -1
 var _last_armor_max: int = -1
 var _last_base_armor: int = -1
+var _preview: UnitState
+
+
+func set_damage_preview(after: UnitState) -> void:
+	_preview = after
+	queue_redraw()
+
+
+static func preview_color() -> Color:
+	# Use the same blink phase on the fighter and the target card.
+	return Color(1.0, 0.96, 0.91, 0.5 + 0.48 * cos(Time.get_ticks_msec() * TAU / 700.0))
 
 
 func _ready() -> void:
@@ -124,7 +135,7 @@ func _process(delta: float) -> void:
 		_disp_hp = nh
 		_disp_armor = na
 
-	if changed or animating:
+	if changed or animating or _preview:
 		queue_redraw()
 
 
@@ -173,6 +184,11 @@ func _draw_segmented(rect: Rect2, value: float, scale_max: float, base_max: floa
 		return
 	var x: float = rect.position.x
 	var seg_start: float = 0.0
+	var remaining := value
+	var current := value
+	if _preview:
+		remaining = _preview.armor if is_armor else _preview.health
+		current = _unit.armor if is_armor else _unit.health
 	for i in range(segs):
 		var seg_points: float = minf(points_per_segment, scale_max - seg_start)
 		var seg_w: float = usable_w * (seg_points / scale_max)
@@ -189,6 +205,12 @@ func _draw_segmented(rect: Rect2, value: float, scale_max: float, base_max: floa
 					draw_rect(Rect2(x + seg_w * base_frac, rect.position.y, seg_w * buff_frac, rect.size.y), ARMOR_BUFF_COLOR)
 			else:
 				draw_rect(Rect2(x, rect.position.y, seg_w * frac, rect.size.y), _hp_color(hp_frac))
+			if remaining < current:
+				# Exclude any fill still draining from the previous hit.
+				var end := clampf((current - seg_start) / seg_points, 0.0, frac)
+				var kept := clampf((remaining - seg_start) / seg_points, 0.0, end)
+				if kept < end:
+					draw_rect(Rect2(x + seg_w * kept, rect.position.y, seg_w * (end - kept), rect.size.y), preview_color())
 		draw_rect(seg_rect, FRAME_COLOR, false, 1.0)
 		x += seg_w + segment_gap
 		seg_start += seg_points

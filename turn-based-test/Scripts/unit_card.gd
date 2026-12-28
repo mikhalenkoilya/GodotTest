@@ -17,9 +17,12 @@ var status_label: Label
 var _hp_fill := StyleBoxFlat.new()
 var _armor_fill := StyleBoxFlat.new()
 var _bonus_armor := Panel.new()
+var _armor_loss := ColorRect.new()
+var _hp_loss := ColorRect.new()
 var _sb: StyleBoxFlat # 🆕 Stored reference for dynamic border updates
 
 func _ready() -> void:
+	set_process(false)
 	custom_minimum_size = CARD_SIZE
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -101,6 +104,12 @@ func _make_bar_row(is_hp: bool) -> Control:
 		_bonus_armor.anchor_bottom = 1.0
 		_bonus_armor.hide()
 
+	var loss := _hp_loss if is_hp else _armor_loss
+	loss.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(loss)
+	loss.anchor_bottom = 1.0
+	loss.hide()
+
 	var val := Label.new()
 	val.text = "0/0"
 	val.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -121,6 +130,7 @@ func _make_bar_row(is_hp: bool) -> Control:
 	return container
 
 func bind(unit: UnitState) -> void:
+	set_damage_preview(null)
 	_unit = unit
 	if unit == null: return
 	name_label.text = unit.class_data.display_name if unit.class_data else "Unit %d" % unit.id
@@ -133,6 +143,25 @@ func bind(unit: UnitState) -> void:
 		_sb.border_color = Color("#38BDF8") if unit.is_friendly else Color("#EF4444")
 	
 	refresh()
+
+func set_damage_preview(after: UnitState) -> void:
+	_armor_loss.hide()
+	_hp_loss.hide()
+	if after and _unit and after.id == _unit.id:
+		_show_loss(_armor_loss, armor_bar, after.armor)
+		_show_loss(_hp_loss, hp_bar, after.health)
+	set_process(_armor_loss.visible or _hp_loss.visible)
+
+func _show_loss(overlay: ColorRect, bar: ProgressBar, remaining: int) -> void:
+	if remaining < bar.value:
+		overlay.anchor_right = bar.ratio
+		overlay.anchor_left = remaining / bar.max_value
+		overlay.color = UnitBars.preview_color()
+		overlay.show()
+
+func _process(_delta: float) -> void:
+	_armor_loss.color = UnitBars.preview_color()
+	_hp_loss.color = _armor_loss.color
 
 func refresh() -> void:
 	if _unit == null or not is_instance_valid(_unit): return

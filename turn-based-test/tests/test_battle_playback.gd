@@ -202,6 +202,51 @@ func test_rooted_enemy_can_still_threaten_tiles_until_disarmed():
 	tm._set_enemy_preview(enemy)
 	assert_true(tm._attack_preview_edges.is_empty())
 
+func test_damage_preview_tracks_selection_without_applying_hits():
+	var bars := defender.get_node("UnitBars") as UnitBars
+	var card := hud.target_card as UnitCard
+	var unit := tm.battle_state.units[defender.battle_id]
+	tm._set_damage_preview(defender)
+	assert_null(bars._preview)
+	attacker.class_data.attack_damage = 8
+	tm._on_basic_attack_selected()
+	tm._set_damage_preview(defender)
+	assert_eq(bars._preview.armor, 2)
+	assert_eq(bars._preview.health, 5)
+	assert_true(card._armor_loss.visible)
+	assert_almost_eq(card._armor_loss.anchor_left, 0.2, 0.001)
+	assert_eq(card._armor_loss.anchor_right, 1.0)
+	assert_false(card._hp_loss.visible)
+	tm._on_skill_selected(FLURRY)
+	tm._set_damage_preview(defender)
+	assert_eq(bars._preview.armor, 0)
+	assert_eq(bars._preview.health, 0)
+	assert_true(card._hp_loss.visible)
+	assert_eq(card._hp_loss.anchor_left, 0.0)
+	assert_eq(unit.armor, 10)
+	assert_eq(unit.health, 5)
+	assert_true(tm.battle_state.units[attacker.battle_id].cooldowns.is_empty())
+	tm._set_damage_preview(null)
+	assert_null(bars._preview)
+	assert_false(card._armor_loss.visible)
+	tm._set_damage_preview(defender)
+	tm._cancel_current_action()
+	assert_null(bars._preview)
+	assert_false(card._hp_loss.visible)
+
+func test_damage_preview_skips_unreachable_and_disarmed_attacks():
+	var bars := defender.get_node("UnitBars") as UnitBars
+	var unit := tm.battle_state.units[defender.battle_id]
+	tm._on_basic_attack_selected()
+	unit.cell = Vector2i(3, 0)
+	tm._set_damage_preview(defender)
+	assert_null(bars._preview)
+	unit.cell = Vector2i.RIGHT
+	tm.battle_state.units[attacker.battle_id].is_disarmed = true
+	tm._set_damage_preview(defender)
+	assert_null(bars._preview)
+	assert_false(hud.target_card._armor_loss.visible)
+
 func test_corner_highlights_and_outside_clicks_stay_in_bounds():
 	assert_eq(tm.battle_state.arena_bounds, Rect2i(0, 0, 8, 8))
 	assert_false(tm.reachable_cells.has(Vector2i.LEFT))

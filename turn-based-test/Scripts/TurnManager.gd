@@ -41,6 +41,7 @@ var actor_start_global_pos: Vector2 = Vector2.ZERO
 var reachable_cells: Dictionary = {}
 var highlighted_cells: Array[Vector2i] = []
 var _preview_enemy: UnitState
+var _damage_target: Actor
 var _preview_edges := PackedVector2Array()
 var _attack_preview_edges := PackedVector2Array()
 const PREVIEW_WIDTH := 2.0
@@ -206,6 +207,7 @@ func _submit(action: BattleAction) -> bool:
 		return false
 	var was_ai_player := SquadManager.ai_player
 	is_processing_move = true
+	_set_damage_preview(null)
 	_set_enemy_preview(null)
 	var serial := _turn_serial
 	if playback_enabled:
@@ -508,6 +510,7 @@ func _highlight_attack_range(actor: Actor) -> void:
 			highlighted_cells.append(cell)
 
 func _clear_highlight() -> void:
+	_set_damage_preview(null)
 	if grid_layer:
 		for cell in highlighted_cells:
 			grid_layer.erase_cell(cell)
@@ -543,6 +546,43 @@ func _process(_delta: float) -> void:
 		var cell := tile_map.local_to_map(tile_map.get_local_mouse_position())
 		enemy = _get_actor_at_cell(cell, enemy_actors)
 	_set_enemy_preview(_unit_for(enemy) if enemy else null)
+	_set_damage_preview(enemy)
+
+func _set_damage_preview(enemy: Actor) -> void:
+	if enemy and (current_phase != Phase.ATTACK or _unit_for(enemy).cell not in highlighted_cells
+			or (selected_skill and not selected_skill.requires_target)):
+		enemy = null
+	# Changing the action clears the highlights and invalidates this cached hover.
+	if enemy == _damage_target:
+		return
+	if is_instance_valid(_damage_target):
+		var old_bars := _damage_target.get_node_or_null("UnitBars") as UnitBars
+		if old_bars:
+			old_bars.set_damage_preview(null)
+		if combat_ui and combat_ui.target_card:
+			combat_ui.target_card.set_damage_preview(null)
+	_damage_target = enemy
+	if not enemy:
+		return
+
+	# Resolve all hits and reactions without spending resources or ticking the turn.
+	var id := current_actor.battle_id
+	var action := BattleAction.attack(id, enemy.battle_id)
+	if selected_skill:
+		action = BattleAction.cast(id, selected_skill, enemy.battle_id)
+	var forecast := battle_state.clone()
+	if BattleRules.apply(forecast, action, false).is_empty():
+		return
+	var after := forecast.units[enemy.battle_id]
+	var before := _unit_for(enemy)
+	if after.armor == before.armor and after.health == before.health:
+		return
+	var bars := enemy.get_node_or_null("UnitBars") as UnitBars
+	if bars:
+		bars.set_damage_preview(after)
+	if combat_ui and combat_ui.target_card:
+		combat_ui.update_target_stats(enemy.display_state)
+		combat_ui.target_card.set_damage_preview(after)
 
 func _set_enemy_preview(unit: UnitState) -> void:
 	if unit == _preview_enemy:
