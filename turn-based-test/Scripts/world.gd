@@ -18,6 +18,7 @@ const QUICK_BACKGROUNDS := {
 var arena_rect: Rect2
 var obstacle_sprites: Node2D
 var floor_image: TextureRect
+var campaign_ids := {}
 
 func _ready() -> void:
 	var tiles: TileMapLayer = $Tiles
@@ -41,6 +42,14 @@ func _ready() -> void:
 	start_battle() 
 
 func _spawn_squad() -> void:
+	if Campaign.fighting:
+		for i in range(3):
+			var id: int = Campaign.data.squad[i]
+			var fighter := _create_actor(Campaign.stats(id), true, i)
+			add_child(fighter)
+			turn_manager.register_actor(fighter)
+			campaign_ids[fighter.battle_id] = id
+		return
 	var squad_size = SquadManager.squad_classes.size()
 	for i in range(squad_size):
 		var class_data = SquadManager.get_class_data(i, SquadManager.squad_classes)
@@ -52,8 +61,13 @@ func _spawn_squad() -> void:
 		print("✅ Spawned Ally: ", new_actor.name)
 
 func _spawn_enemies() -> void:
-	for i in range(SquadManager.enemy_squad_classes.size()):
-		var class_data = SquadManager.get_class_data(i, SquadManager.enemy_squad_classes)
+	var enemies := SquadManager.enemy_squad_classes
+	if Campaign.fighting:
+		enemies = []
+		for role in Campaign.data.enemies:
+			enemies.append("res://data/classes/%s.tres" % role)
+	for i in range(enemies.size()):
+		var class_data = SquadManager.get_class_data(i, enemies)
 		if not class_data: continue
 		
 		var new_actor = _create_actor(class_data, false, i)
@@ -82,6 +96,15 @@ func _create_actor(class_data: ClassData, friendly: bool, index: int) -> Actor:
 # ✅ UPDATED: Game Over overlay with 2 buttons
 func _on_game_over(player_won: bool) -> void:
 	$PauseMenu.set_process_input(false)
+	if not campaign_ids.is_empty():
+		if Campaign.fighting:
+			var fallen := []
+			for id in campaign_ids:
+				if turn_manager.battle_state.units[id].is_dead:
+					fallen.append(campaign_ids[id])
+			Campaign.resolve(player_won, fallen)
+			get_tree().change_scene_to_file.call_deferred(Campaign.HUB)
+		return
 	print("GAME OVER! Player won: ", player_won)
 	
 	# Disable further input processing on the turn manager
@@ -219,7 +242,9 @@ func _show_map(background: String, map_name: String) -> void:
 		obstacle_sprites.add_child(prop)
 
 func start_battle() -> void:
-	if SquadManager.quick_battle:
+	if Campaign.fighting:
+		_show_map(Campaign.data.venue, Campaign.data.layout)
+	elif SquadManager.quick_battle:
 		if SquadManager.quick_map.is_empty():
 			SquadManager.quick_map = QUICK_MAPS.keys().pick_random()
 		_show_quick_map(SquadManager.quick_map)
@@ -233,7 +258,7 @@ func start_battle() -> void:
 		return
 	
 	# The world can also be launched directly from the editor.
-	if SquadManager.enemy_squad_classes.is_empty():
+	if not Campaign.fighting and SquadManager.enemy_squad_classes.is_empty():
 		SquadManager.enemy_squad_classes = SquadManager.generate_random_enemy_squad()
 
 	_spawn_enemies()

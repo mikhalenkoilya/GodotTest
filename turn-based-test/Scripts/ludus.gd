@@ -1,0 +1,261 @@
+extends Control
+
+const GOLD := Color("f0c37a")
+const IVORY := Color("f6ead4")
+const MUTED := Color("c2b9ae")
+const RISK := Color("ff9479")
+const JADE := Color("9eddbb")
+var market := false
+var scroll_y := 0
+var roster_scroll: ScrollContainer
+var d: Dictionary
+
+func _ready() -> void:
+	if Campaign.data.is_empty() and not Campaign.save_error:
+		Campaign.new_run()
+	var bg := TextureRect.new()
+	bg.texture = preload("res://ART/BG.jpg")
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.modulate = Color(0.24, 0.21, 0.21)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(bg)
+	refresh()
+
+func panel(rect: Rect2) -> VBoxContainer:
+	var panel_node := PanelContainer.new()
+	panel_node.position = rect.position
+	panel_node.size = rect.size
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("19191bf5")
+	style.border_color = Color("796143")
+	style.set_border_width_all(1)
+	style.set_content_margin_all(18)
+	panel_node.add_theme_stylebox_override("panel", style)
+	$Page.add_child(panel_node)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel_node.add_child(box)
+	return box
+
+func row(parent: Node) -> HBoxContainer:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 12)
+	parent.add_child(line)
+	return line
+
+func label(parent: Node, value: String, size := 17, color := IVORY) -> Label:
+	var item := Label.new()
+	item.text = value
+	item.add_theme_font_size_override("font_size", size)
+	item.add_theme_color_override("font_color", color)
+	parent.add_child(item)
+	return item
+
+func button(parent: Node, value: String, action: Callable, disabled := false, primary := false) -> Button:
+	var btn := Button.new()
+	btn.text = value
+	btn.disabled = disabled
+	btn.custom_minimum_size = Vector2(90, 40)
+	btn.add_theme_font_size_override("font_size", 16)
+	btn.add_theme_color_override("font_color", Color("251a10") if primary else IVORY)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var style := StyleBoxFlat.new()
+		style.bg_color = GOLD if primary else Color("423832")
+		if state == "hover":
+			style.bg_color = style.bg_color.lightened(0.2)
+		elif state == "disabled":
+			style.bg_color = Color("29282a")
+		elif state == "pressed":
+			style.bg_color = style.bg_color.darkened(0.2)
+		style.set_corner_radius_all(4)
+		style.content_margin_left = 12
+		style.content_margin_right = 12
+		btn.add_theme_stylebox_override(state, style)
+	btn.pressed.connect(action)
+	parent.add_child(btn)
+	return btn
+
+func confirm_action(message: String, action: Callable) -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.title = "Fighting Pits"
+	dialog.dialog_text = message
+	dialog.confirmed.connect(action)
+	dialog.visibility_changed.connect(func():
+		if not dialog.visible:
+			dialog.queue_free())
+	add_child(dialog)
+	dialog.popup_centered()
+
+func refresh() -> void:
+	if is_instance_valid(roster_scroll):
+		scroll_y = roster_scroll.scroll_vertical
+	if has_node("Page"):
+		var old := $Page
+		remove_child(old)
+		old.queue_free()
+	var page := Control.new()
+	page.name = "Page"
+	add_child(page)
+	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	d = Campaign.data
+	var bar := row(panel(Rect2(36, 30, 1208, 82)))
+	label(bar, "ACT II    /    Fighting Pits", 26, GOLD).size_flags_horizontal = SIZE_EXPAND_FILL
+	if not d.is_empty():
+		label(bar, "%d / 5 wins     •     %d defeats     •     %d Sestertii    " % [d.wins, d.battles - d.wins, d.gold], 18)
+	button(bar, "New campaign", func(): confirm_action("Replace the current campaign and its autosave?", restart))
+	button(bar, "Main menu", func(): get_tree().change_scene_to_file("res://scenes/main_menu.tscn"))
+	if Campaign.save_error:
+		var warning := panel(Rect2(300, 290, 680, 200))
+		label(warning, "Campaign save unavailable", 24, RISK)
+		label(warning, "Check access to the save folder before continuing.")
+		button(warning, "Retry", retry_save)
+		return
+	if d.report != "" or d.status != "active":
+		results()
+		return
+	show_roster()
+	var side := panel(Rect2(734, 136, 510, 708))
+	if market:
+		show_market(side)
+	else:
+		preview(side)
+
+func retry_save() -> void:
+	if d.is_empty():
+		Campaign.restore()
+	else:
+		Campaign.save()
+	if not Campaign.save_error and Campaign.data.pending:
+		Campaign.deploy()
+	else:
+		refresh()
+
+func restart() -> void:
+	Campaign.new_run()
+	market = false
+	refresh()
+
+func results() -> void:
+	var box := panel(Rect2(310, 210, 660, 480))
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	var title := "Battle results"
+	if d.status == "complete":
+		title = "Act II complete"
+	elif d.status == "lost":
+		title = "Game over"
+	label(box, title, 32, GOLD)
+	label(box, d.report, 20)
+	if d.status == "active":
+		button(box, "Return to Ludus", func():
+			d.report = ""
+			Campaign.save()
+			refresh(), false, true)
+	elif d.status == "complete":
+		label(box, "Five victories. Your Ludus has earned a place in the arenas.\nCampaign progress saved.", 17, JADE)
+	else:
+		label(box, "You cannot field or hire three distinct classes.", 18, RISK)
+
+func portrait(parent: Node, stats: ClassData, width: int) -> void:
+	var art := TextureRect.new()
+	art.custom_minimum_size = Vector2(width, width)
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	art.texture = stats.selection_art
+	parent.add_child(art)
+
+func attributes(unit: ClassData) -> String:
+	return "HP %d   Armor %d   ATK %d   Move %d   Init %d" % [unit.max_hp, unit.max_armor, unit.attack_damage, unit.move_range, unit.initiative]
+
+func show_roster() -> void:
+	var box := panel(Rect2(36, 136, 676, 708))
+	var header := row(box)
+	label(header, "Ludus    %d / 24" % d.roster.size(), 24, GOLD).size_flags_horizontal = SIZE_EXPAND_FILL
+	button(header, "Battle preview" if market else "Visit market", func():
+		market = not market
+		refresh())
+	label(box, "Squad  %d / 3     •     One per class. Rest an injured fighter for one battle." % d.squad.size(), 16, MUTED)
+	roster_scroll = ScrollContainer.new()
+	roster_scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	box.add_child(roster_scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = SIZE_EXPAND_FILL
+	roster_scroll.add_child(list)
+	for id in d.roster:
+		list.add_child(HSeparator.new())
+		var line := row(list)
+		var g: Dictionary = d.roster[id]
+		var stats := Campaign.stats(id)
+		portrait(line, stats, 82)
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = SIZE_EXPAND_FILL
+		line.add_child(info)
+		label(info, g.title + "   /   " + g.role, 18)
+		label(info, attributes(stats), 14, MUTED)
+		label(info, Campaign.INJURIES[g.injury], 15, RISK if g.injury else JADE)
+		var chosen: bool = id in d.squad
+		button(line, "Bench" if chosen else "Select", change.bind(Campaign.toggle.bind(id)), not chosen and not Campaign.can_select(id), chosen)
+		var price := Campaign.sale_price(id)
+		button(line, "Sell %d" % price, confirm_action.bind("Sell %s for %d Sestertii?" % [g.title, price], change.bind(Campaign.sell.bind(id))), Campaign.distinct(id).size() < 3)
+	roster_scroll.set_deferred("scroll_vertical", scroll_y)
+	label(box, "Free recruit in %d battle(s)" % (3 - d.battles % 3) if d.offer == "" else "Free recruit available  •  " + d.offer, 17, GOLD)
+
+func change(action: Callable) -> void:
+	action.call()
+	refresh()
+
+func show_market(box: VBoxContainer) -> void:
+	label(box, "Gladiator market", 24, GOLD)
+	var full: bool = d.roster.size() >= Campaign.CAPACITY
+	label(box, "Roster full. Sell a fighter to make room." if full else "Hire any class for 100 Sestertii.", 17, MUTED)
+	for role in Campaign.CLASSES:
+		var line := row(box)
+		portrait(line, load("res://data/classes/%s.tres" % role), 64)
+		label(line, role, 19).size_flags_horizontal = SIZE_EXPAND_FILL
+		button(line, "Hire 100", change.bind(Campaign.hire.bind(role)), full or d.gold < Campaign.PRICE)
+	if d.offer != "":
+		button(box, "Claim free " + d.offer, change.bind(Campaign.hire.bind(d.offer, true)), full, true)
+		label(box, "Replaced in %d battle(s)" % (3 - d.battles % 3), 16, MUTED)
+
+func preview(box: VBoxContainer) -> void:
+	label(box, "Next fight    /    3 vs 3", 24, GOLD)
+	label(box, d.venue + "    •    " + d.layout, 18)
+	var grid := GridContainer.new()
+	grid.columns = 8
+	grid.add_theme_constant_override("h_separation", 2)
+	grid.add_theme_constant_override("v_separation", 2)
+	grid.size_flags_horizontal = SIZE_SHRINK_CENTER
+	box.add_child(grid)
+	var obstacles := Campaign.ARENA.obstacle_cells(d.layout)
+	for i in 64:
+		var tile := ColorRect.new()
+		tile.custom_minimum_size = Vector2(21, 21)
+		tile.color = GOLD if Vector2i(i % 8, i / 8) in obstacles else Color("494341")
+		grid.add_child(tile)
+	label(box, "Gold tiles mark obstacles", 14, MUTED).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	for role in d.enemies:
+		var stats: ClassData = load("res://data/classes/%s.tres" % role)
+		var line := row(box)
+		portrait(line, stats, 60)
+		var info := VBoxContainer.new()
+		line.add_child(info)
+		label(info, role, 18)
+		label(info, attributes(stats), 15, MUTED)
+	label(box, "Victory  +50    /    Defeat  +10 Sestertii", 16, GOLD)
+	var risk := []
+	for id in d.squad:
+		if d.roster[id].injury:
+			risk.append(d.roster[id].title)
+	label(box, "Injured fighters risk permanent death." if risk else "Select three fighters to deploy.", 16, RISK if risk else MUTED)
+	button(box, "Enter arena", deploy.bind(risk), d.squad.size() != 3, true)
+
+func deploy(risk: Array) -> void:
+	if risk.is_empty():
+		start_fight()
+	else:
+		confirm_action("Injured: %s\nA second knockout means permanent death. Deploy anyway?" % ", ".join(risk), start_fight)
+
+func start_fight() -> void:
+	Campaign.deploy()
+	if Campaign.save_error:
+		refresh()

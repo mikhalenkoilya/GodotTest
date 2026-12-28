@@ -18,6 +18,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 SquadManager="*uid://dt1rwsh0d3f3d"
+Campaign="*res://Scripts/campaign.gd"
 
 [display]
 

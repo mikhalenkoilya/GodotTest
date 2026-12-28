@@ -26,7 +26,7 @@ stretch_mode = 6
 
 [node name="MainMenuContainer" type="VBoxContainer" parent="." unique_id=1067407224]
 layout_mode = 0
-offset_left = 1175.0
+offset_left = 1100.0
 offset_top = 76.0
 offset_right = 1265.0
 offset_bottom = 260.0
@@ -34,6 +34,10 @@ scale = Vector2(1.0079681, 1)
 offset_transform_enabled = true
 theme_override_constants/separation = 20
 alignment = 1
+
+[node name="Campaign" type="Button" parent="MainMenuContainer"]
+layout_mode = 2
+text = "Campaign"
 
 [node name="QuickBattleButton" type="Button" parent="MainMenuContainer" unique_id=89647039]
 layout_mode = 2

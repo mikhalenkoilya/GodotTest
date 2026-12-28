@@ -1,6 +1,9 @@
 class_name ClassData
 extends Resource
 
+# Only set on the individual fighter's campaign copy.
+var injury_description := ""
+
 @export var display_name: String = "Gladiator"
 @export var max_hp: int = 25
 @export var attack_damage: int = 10

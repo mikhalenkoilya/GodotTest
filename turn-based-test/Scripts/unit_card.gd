@@ -14,6 +14,7 @@ var hp_label: Label
 var armor_bar: ProgressBar
 var armor_label: Label
 var status_label: Label
+var injury_label: Label
 var _hp_fill := StyleBoxFlat.new()
 var _armor_fill := StyleBoxFlat.new()
 var _bonus_armor := Panel.new()
@@ -72,6 +73,22 @@ func _ready() -> void:
 	status_label.clip_text = true
 	status_label.hide()
 	info.add_child(status_label)
+
+	# Keep permanent risks separate from timed effects and clear of the bars.
+	injury_label = Label.new()
+	injury_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	injury_label.size_flags_vertical = Control.SIZE_SHRINK_END
+	injury_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	injury_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	injury_label.add_theme_font_size_override("font_size", 13)
+	injury_label.add_theme_color_override("font_color", Color("#FFB29E"))
+	var badge := StyleBoxFlat.new()
+	badge.bg_color = Color("#451614F5")
+	badge.set_corner_radius_all(4)
+	badge.set_content_margin_all(5)
+	injury_label.add_theme_stylebox_override("normal", badge)
+	injury_label.hide()
+	add_child(injury_label)
 
 func _make_bar_row(is_hp: bool) -> Control:
 	var container := Control.new()
@@ -132,6 +149,9 @@ func _make_bar_row(is_hp: bool) -> Control:
 func bind(unit: UnitState) -> void:
 	set_damage_preview(null)
 	_unit = unit
+	var injury := unit.class_data.injury_description if unit and unit.class_data else ""
+	injury_label.text = injury.replace(" · ", "\n")
+	injury_label.visible = not injury.is_empty()
 	if unit == null: return
 	name_label.text = unit.class_data.display_name if unit.class_data else "Unit %d" % unit.id
 	portrait.texture = unit.class_data.selection_art if unit.class_data else null
