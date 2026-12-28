@@ -1,5 +1,6 @@
 extends RefCounted
 
+const PIT := "Underground Pit"
 const BACKGROUNDS := {
 	"Marketplace": {
 		"floor": preload("res://data/quick_battle/art/marketplace.png"),
@@ -18,6 +19,11 @@ const BACKGROUNDS := {
 		"scale": 1.5,
 		"grid": Color(1, 0.9, 0.7, 0.4),
 	},
+	PIT: {
+		"floor": preload("res://data/quick_battle/art/underground_pit.png"),
+		"obstacle": preload("res://data/quick_battle/art/pit_pillar.svg"),
+		"grid": Color(0.25, 0.12, 0.05, 0.55),
+	},
 }
 
 # Rotate each left half to match the opposing spawns.
@@ -29,6 +35,11 @@ const LAYOUTS := {
 	"Gate": [Vector2i(3, 1), Vector2i(3, 2), Vector2i(3, 5), Vector2i(3, 6)],
 	# Staggered screens let units switch lanes in the middle.
 	"Switchback": [Vector2i(2, 2), Vector2i(2, 3), Vector2i(3, 5)],
+	"Stalls": [Vector2i(2, 1), Vector2i(3, 1), Vector2i(2, 4), Vector2i(3, 4), Vector2i(2, 6)],
+	"Cellars": [Vector2i(2, 0), Vector2i(2, 1), Vector2i(2, 2), Vector2i(3, 4), Vector2i(3, 5), Vector2i(3, 6)],
+	"Barricades": [Vector2i(2, 2), Vector2i(3, 2), Vector2i(3, 3), Vector2i(2, 5), Vector2i(2, 6)],
+	"Colonnade": [Vector2i(2, 1), Vector2i(2, 3), Vector2i(2, 5), Vector2i(3, 2), Vector2i(3, 6)],
+	"Gauntlet": [Vector2i(2, 1), Vector2i(2, 2), Vector2i(2, 3), Vector2i(3, 3), Vector2i(3, 5), Vector2i(3, 6)],
 }
 
 static func obstacle_cells(layout: String) -> Array[Vector2i]:

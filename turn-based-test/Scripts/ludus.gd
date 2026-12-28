@@ -193,10 +193,17 @@ func show_roster() -> void:
 		label(info, g.title + "   /   " + g.role, 18)
 		label(info, attributes(stats), 14, MUTED)
 		label(info, Campaign.INJURIES[g.injury], 15, RISK if g.injury else JADE)
+		if id in d.get("inspired", []):
+			label(info, "+2 HP included for next battle", 14, GOLD)
 		var chosen: bool = id in d.squad
 		button(line, "Bench" if chosen else "Select", change.bind(Campaign.toggle.bind(id)), not chosen and not Campaign.can_select(id), chosen)
 		var price := Campaign.sale_price(id)
-		button(line, "Sell %d" % price, confirm_action.bind("Sell %s for %d Sestertii?" % [g.title, price], change.bind(Campaign.sell.bind(id))), Campaign.distinct(id).size() < 3)
+		var actions := VBoxContainer.new()
+		line.add_child(actions)
+		var locked := Campaign.distinct(id).size() < 3
+		button(actions, "Sell %d" % price, confirm_action.bind("Sell %s for %d Sestertii?" % [g.title, price], change.bind(Campaign.sell.bind(id))), locked)
+		var message := "Grant %s freedom permanently? No sale income.\nRemaining fighters gain +2 HP for the next battle only.\nThis bonus does not stack." % g.title
+		button(actions, "Set free", confirm_action.bind(message, change.bind(Campaign.dismiss.bind(id, true))), locked)
 	roster_scroll.set_deferred("scroll_vertical", scroll_y)
 	label(box, "Free recruit in %d battle(s)" % (3 - d.battles % 3) if d.offer == "" else "Free recruit available  •  " + d.offer, 17, GOLD)
 
@@ -208,17 +215,22 @@ func show_market(box: VBoxContainer) -> void:
 	label(box, "Gladiator market", 24, GOLD)
 	var full: bool = d.roster.size() >= Campaign.CAPACITY
 	label(box, "Roster full. Sell a fighter to make room." if full else "Hire any class for 100 Sestertii.", 17, MUTED)
+	if Campaign.distinct().size() < 3:
+		label(box, "Hire missing classes to restore your squad.", 16, GOLD)
 	for role in Campaign.CLASSES:
 		var line := row(box)
 		portrait(line, load("res://data/classes/%s.tres" % role), 64)
 		label(line, role, 19).size_flags_horizontal = SIZE_EXPAND_FILL
-		button(line, "Hire 100", change.bind(Campaign.hire.bind(role)), full or d.gold < Campaign.PRICE)
+		button(line, "Hire 100", change.bind(Campaign.hire.bind(role)), not Campaign.can_hire(role))
 	if d.offer != "":
-		button(box, "Claim free " + d.offer, change.bind(Campaign.hire.bind(d.offer, true)), full, true)
+		button(box, "Claim free " + d.offer, change.bind(Campaign.hire.bind(d.offer, true)), not Campaign.can_hire(d.offer, true), true)
 		label(box, "Replaced in %d battle(s)" % (3 - d.battles % 3), 16, MUTED)
 
 func preview(box: VBoxContainer) -> void:
-	label(box, "Next fight    /    3 vs 3", 24, GOLD)
+	if Campaign.sine_missio():
+		label(box, "SINE MISSIO    /    3 vs 3", 24, RISK)
+	else:
+		label(box, "Next fight    /    3 vs 3", 24, GOLD)
 	label(box, d.venue + "    •    " + d.layout, 18)
 	var grid := GridContainer.new()
 	grid.columns = 8
@@ -246,11 +258,16 @@ func preview(box: VBoxContainer) -> void:
 	for id in d.squad:
 		if d.roster[id].injury:
 			risk.append(d.roster[id].title)
-	label(box, "Injured fighters risk permanent death." if risk else "Select three fighters to deploy.", 16, RISK if risk else MUTED)
+	if Campaign.sine_missio():
+		label(box, "Every knockout means permanent death.", 16, RISK)
+	else:
+		label(box, "Injured fighters risk permanent death." if risk else "Select three fighters to deploy.", 16, RISK if risk else MUTED)
 	button(box, "Enter arena", deploy.bind(risk), d.squad.size() != 3, true)
 
 func deploy(risk: Array) -> void:
-	if risk.is_empty():
+	if Campaign.sine_missio():
+		confirm_action("SINE MISSIO — No mercy\nEvery fighter reduced to 0 HP dies permanently,\neven if healthy. Enter the pit?", start_fight)
+	elif risk.is_empty():
 		start_fight()
 	else:
 		confirm_action("Injured: %s\nA second knockout means permanent death. Deploy anyway?" % ", ".join(risk), start_fight)

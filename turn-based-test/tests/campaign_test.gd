@@ -31,6 +31,7 @@ func run() -> void:
 	c.data = {}
 	c.restore()
 	assert(c.data.gold == 95 and c.data.battles == 3)
+	assert(c.sine_missio())
 	for i in 4:
 		c.data.pending = true
 		c.resolve(true, [])
@@ -41,6 +42,30 @@ func run() -> void:
 		c.data.pending = true
 		c.resolve(false, [1, 2, 3])
 	assert(c.data.status == "lost")
+	c.new_run()
+	c.data.battles = 3
+	c.roll_encounter()
+	assert(c.sine_missio())
+	var missing_role = c.data.roster[1].role
+	c.data.gold = 90
+	c.data.pending = true
+	c.resolve(false, [1, 2])
+	assert(c.data.roster.size() == 2 and c.data.status == "active")
+	assert(not c.sine_missio())
+	c.hire(c.data.roster[3].role)
+	assert(c.data.gold == 100 and c.data.roster.size() == 2)
+	c.hire(missing_role)
+	assert(c.distinct().size() == 3 and c.data.gold == 0)
+	c.dismiss(3, true)
+	assert(c.data.roster.has(3))
+	c.new_run()
+	c.data.roster.erase(1)
+	c.data.roster.erase(2)
+	c.data.roster.erase(3)
+	c.data.offer = c.CLASSES.filter(func(r): return r != c.data.roster[4].role)[0]
+	assert(not c.can_hire(c.data.offer))
+	assert(c.can_hire(c.data.offer, true))
+	assert(c.CLASSES.filter(func(r): return c.can_hire(r)).size() == 4)
 	c.new_run()
 	change_scene_to_file("res://scenes/main_menu.tscn")
 	await scene_changed
@@ -75,7 +100,15 @@ func run() -> void:
 			assert(card.injury_label.get_combined_minimum_size().x <= UnitCard.CARD_SIZE.x - UnitCard.INFO_WIDTH - 2 * UnitCard.CARD_PADDING)
 	card.free()
 	c.data.roster[1].injury = 1
-	var hp = c.stats(1).max_hp
+	var hp = c.stats(1).max_hp + 2
+	var normal_hp = c.stats(2).max_hp
+	var released = c.data.roster[4].role
+	c.dismiss(4, true)
+	assert(c.data.gold == 100 and c.stats(1).max_hp == hp)
+	c.hire(released)
+	assert(5 not in c.data.inspired)
+	c.data.battles = 3
+	c.roll_encounter()
 	var encounter = c.data.enemies.duplicate()
 	c.deploy()
 	await scene_changed
@@ -91,11 +124,13 @@ func run() -> void:
 	await scene_changed
 	await process_frame
 	assert(current_scene.turn_manager.battle_state.units[1].max_health == hp)
+	assert(c.sine_missio() and c.stats(2).max_hp == normal_hp + 2)
 	current_scene.turn_manager.battle_state.units[1].is_dead = true
 	current_scene.turn_manager.game_over.emit(true)
 	await scene_changed
 	assert(current_scene.scene_file_path == c.HUB)
 	assert(c.data.wins == 1 and not c.data.roster.has(1) and not c.data.pending)
+	assert(c.stats(2).max_hp == normal_hp)
 	DirAccess.remove_absolute(c.save_path)
 	print("Act II tests passed")
 	quit()

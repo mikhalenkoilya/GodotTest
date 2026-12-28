@@ -9,6 +9,12 @@ const TARGET := 5
 const CAPACITY := 24
 const PRICE := 100
 const ARENA := preload("res://Scripts/arena.gd")
+const VENUES := {
+	"Marketplace": ["Stalls", "Island", "Barricades"],
+	"Taverna Basement": ["Cellars", "Gate", "Stalls"],
+	"Favela Ludus": ["Barricades", "Switchback", "Gate"],
+	ARENA.PIT: ["Colonnade", "Gauntlet"],
+}
 const HUB := "res://scenes/ludus.tscn"
 var save_path := "user://act2.save"
 var data: Dictionary = {}
@@ -26,6 +32,8 @@ func restore() -> void:
 		var saved = file.get_var()
 		if saved is Dictionary and saved.get("version") == 1:
 			data = saved
+			if editable() and not recoverable(distinct(), data.gold, data.offer, data.roster.size()):
+				data.status = "lost"
 			return
 	save_error = true
 
@@ -58,8 +66,17 @@ func draw_classes(count: int) -> Array:
 
 func roll_encounter() -> void:
 	data.enemies = draw_classes(3)
-	data.layout = ARENA.LAYOUTS.keys().pick_random()
-	data.venue = ARENA.BACKGROUNDS.keys().pick_random()
+	if (data.battles + 1) % 4 == 0:
+		data.venue = ARENA.PIT
+	else:
+		var venues := VENUES.keys()
+		venues.erase(ARENA.PIT)
+		venues.erase(data.get("venue", ""))
+		data.venue = venues.pick_random()
+	data.layout = VENUES[data.venue].pick_random()
+
+func sine_missio() -> bool:
+	return data.venue == ARENA.PIT
 
 func recruit(role: String) -> void:
 	var names := NAMES.duplicate()
@@ -71,17 +88,31 @@ func recruit(role: String) -> void:
 func editable() -> bool:
 	return data.status == "active" and not data.pending
 
-func hire(role: String, free_offer := false) -> void:
+func recoverable(roles: Array, gold: int, offer: String, count: int) -> bool:
+	var missing := maxi(0, 3 - roles.size())
+	if CAPACITY - count < missing:
+		return false
+	var available := int(gold / PRICE) + int(offer != "" and offer not in roles)
+	return available >= missing
+
+func can_hire(role: String, free_offer := false) -> bool:
 	if not editable() or data.roster.size() >= CAPACITY or role not in CLASSES:
+		return false
+	if free_offer and data.offer != role:
+		return false
+	var balance: int = data.gold - (0 if free_offer else PRICE)
+	var roles := distinct()
+	if role not in roles:
+		roles.append(role)
+	return balance >= 0 and recoverable(roles, balance, "" if free_offer else data.offer, data.roster.size() + 1)
+
+func hire(role: String, free_offer := false) -> void:
+	if not can_hire(role, free_offer):
 		return
 	if free_offer:
-		if data.offer != role:
-			return
 		data.offer = ""
-	elif data.gold >= PRICE:
-		data.gold -= PRICE
 	else:
-		return
+		data.gold -= PRICE
 	recruit(role)
 	save()
 
@@ -97,11 +128,17 @@ func sale_price(id: int) -> int:
 	return 25 if data.roster[id].injury == 0 else 10
 
 func sell(id: int) -> void:
+	dismiss(id, false)
+
+func dismiss(id: int, emancipate: bool) -> void:
 	if not editable() or not data.roster.has(id) or distinct(id).size() < 3:
 		return
-	data.gold += sale_price(id)
+	if not emancipate:
+		data.gold += sale_price(id)
 	data.squad.erase(id)
 	data.roster.erase(id)
+	if emancipate:
+		data.inspired = data.roster.keys()
 	save()
 
 func can_select(id: int) -> bool:
@@ -133,6 +170,8 @@ func stats(id: int) -> ClassData:
 			unit.move_range = maxi(1, unit.move_range - 1)
 			unit.initiative -= 2
 		3: unit.attack_damage = floori(unit.attack_damage * 0.8)
+	if id in data.get("inspired", []):
+		unit.max_hp += 2
 	return unit
 
 func deploy() -> void:
@@ -150,6 +189,7 @@ func resolve(won: bool, fallen: Array) -> void:
 		return
 	fighting = false
 	data.pending = false
+	data.erase("inspired")
 	data.battles += 1
 	data.wins += int(won)
 	var reward := 50 if won else 10
@@ -161,7 +201,7 @@ func resolve(won: bool, fallen: Array) -> void:
 			g.injury = 0
 			lines.append(g.title + " recovered.")
 		elif id in data.squad and id in fallen:
-			if g.injury:
+			if sine_missio() or g.injury:
 				lines.append(g.title + " died permanently.")
 				data.roster.erase(id)
 				data.squad.erase(id)
@@ -171,13 +211,9 @@ func resolve(won: bool, fallen: Array) -> void:
 	if data.battles % 3 == 0:
 		data.offer = CLASSES.pick_random()
 		lines.append("Free recruit available • " + data.offer)
-	var roles := distinct()
-	var missing := 3 - roles.size()
-	if data.offer != "" and data.offer not in roles:
-		missing -= 1
 	if data.wins >= TARGET:
 		data.status = "complete"
-	elif missing * PRICE > data.gold:
+	elif not recoverable(distinct(), data.gold, data.offer, data.roster.size()):
 		data.status = "lost"
 	else:
 		roll_encounter()
