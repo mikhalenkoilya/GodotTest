@@ -52,6 +52,8 @@ func is_legal(action: BattleAction) -> bool:
 		return true
 	if actor.is_stunned or not state.contains(actor.cell):
 		return false
+	if state.current_phase == BattleState.Phase.RETREAT:
+		return action.type == Kind.MOVE and action.destination in BattleGrid.steps(state, actor)
 	if action.type == Kind.MOVE:
 		return state.current_phase == BattleState.Phase.MOVE and action.destination in BattleGrid.reachable(state, actor.cell, actor.move_range())
 	var target: UnitState = state.units.get(action.target_id)
@@ -85,7 +87,23 @@ func is_legal(action: BattleAction) -> bool:
 		return false
 	if not skill.requires_target:
 		return action.target_id == 0
-	return enemy and BattleGrid.covers(actor, target.cell, skill)
+	if not target or target.is_dead or not BattleGrid.covers(actor, target.cell, skill):
+		return false
+	if actor.has_upgrade("Laquearius") and not enemy:
+		return target.health > 5 and not target.is_rooted and not target.class_data.immune_to_forced_movement and rescue_cell(actor, target) != BattleAction.NO_CELL
+	if actor.has_upgrade("Dimachaerus") and BattleGrid.distance(target.cell - actor.cell) > 1:
+		return enemy and not actor.is_rooted and BattleGrid.open(state, landing(actor, target))
+	return enemy
+
+func landing(actor: UnitState, target: UnitState) -> Vector2i:
+	return target.cell + BattleGrid.direction(actor.cell - target.cell)
+
+func rescue_cell(actor: UnitState, target: UnitState) -> Vector2i:
+	for step: Vector2i in BattleGrid.DIRECTIONS:
+		var cell := target.cell + step
+		if BattleGrid.distance(cell - actor.cell) == 1 and BattleGrid.open(state, cell):
+			return cell
+	return BattleAction.NO_CELL
 
 func _supports_target(effect: SkillEffect) -> bool:
 	return (effect is DamageEffect or effect is DisarmEffect or effect is DamageAndSlowEffect
@@ -100,15 +118,23 @@ func _resolve(action: BattleAction) -> bool:
 		Kind.END_TURN:
 			return true
 		Kind.MOVE:
-			_move(actor, action.destination)
+			if state.current_phase == BattleState.Phase.RETREAT:
+				_move(actor, action.destination)
+				return true
+			_walk(actor, action.destination)
 			begin_attack(state)
 			return actor.is_dead
 		Kind.ATTACK:
 			events.append(BattleEvent.new(Type.ATTACK, actor.id, target.id))
-			_hit(actor, target, actor.attack_damage())
+			var burn := marker("Burn") if actor.has_upgrade("Sagittarius") else null
+			_hit(actor, target, actor.attack_damage(), 0.0, burn)
 			return true
 		Kind.USE_SKILL:
 			var skill := action.skill
+			if target and actor.has_upgrade("Dimachaerus") and BattleGrid.distance(target.cell - actor.cell) > 1:
+				_move(actor, landing(actor, target))
+				if actor.is_dead:
+					return true
 			var cast_event := BattleEvent.new(Type.SKILL, actor.id, action.target_id, action.destination, skill.display_name)
 			cast_event.animation = skill.animation
 			events.append(cast_event)
@@ -120,6 +146,9 @@ func _resolve(action: BattleAction) -> bool:
 				actor.cooldowns[skill.display_name] = skill.cooldown
 				actor.skills_used_this_turn.append(skill.display_name)
 			begin_attack(state)
+			if actor.has_upgrade("Velites") and not actor.is_dead and not _team_defeated(target.is_friendly) and not BattleGrid.steps(state, actor).is_empty():
+				state.current_phase = BattleState.Phase.RETREAT
+				return false
 			return actor.is_dead or skill.ends_attack_phase or (target != null and target.is_dead and _team_defeated(target.is_friendly))
 	return false
 
@@ -129,11 +158,76 @@ func _team_defeated(friendly: bool) -> bool:
 			return false
 	return true
 
-func _hit(source: UnitState, target: UnitState, raw: int, bypass := 0.0, status: StatusEffect = null) -> void:
+func marker(label: String) -> StatusEffect:
+	var effect := StatusEffect.new()
+	effect.type = StatusEffect.Type.BUFF
+	effect.status_name = label
+	return effect
+
+func _react(unit: UnitState) -> void:
+	unit.reaction_used = true
+	events.append(BattleEvent.new(Type.BUFF, unit.id, 0, unit.cell, ClassData.TRAINING[unit.class_data.display_name][0]))
+
+func _step(unit: UnitState, dest: Vector2i) -> void:
+	unit.cell = dest
+	events.append(BattleEvent.new(Type.MOVED, unit.id, 0, dest))
+
+func _pursue(target: UnitState, source: UnitState) -> void:
+	if not target.ready_reaction("Secutor") or source.is_dead:
+		return
+	var delta := source.cell - target.cell
+	var distance := maxi(absi(delta.x), absi(delta.y))
+	if distance < 2:
+		return
+	var best := BattleAction.NO_CELL
+	var score := 999
+	for cell: Vector2i in BattleGrid.steps(state, target):
+		var offset := source.cell - cell
+		if maxi(absi(offset.x), absi(offset.y)) < distance and offset.length_squared() < score:
+			score = offset.length_squared()
+			best = cell
+	if best != BattleAction.NO_CELL:
+		_react(target)
+		_step(target, best)
+
+func _intercept(target: UnitState, cell: Vector2i) -> UnitState:
+	for guard: UnitState in state.units.values():
+		if guard.is_friendly == target.is_friendly and guard.ready_reaction("Murmillo") and BattleGrid.distance(guard.cell - cell) == 1:
+			_react(guard)
+			return guard
+	return target
+
+func _hit(source: UnitState, target: UnitState, raw: int, bypass := 0.0, status: StatusEffect = null, area := false) -> UnitState:
+	if target.is_dead or source.is_dead:
+		return null
+	var delta := target.cell - source.cell
+	var melee := BattleGrid.adjacent(delta)
+	if melee and target.ready_reaction("Retiarius"):
+		_react(target)
+		if BattleGrid.open(state, target.cell + delta):
+			_step(target, target.cell + delta)
+		return null
+	if not area:
+		target = _intercept(target, target.cell)
+	var parry := melee and target.ready_reaction("Scissor")
+	if parry:
+		_react(target)
+		raw = maxi(0, raw - 5)
+	_damage(source, target, raw, bypass, status)
+	if parry and not target.is_dead:
+		events.append(BattleEvent.new(Type.ATTACK, target.id, source.id))
+		_damage(target, source, int(target.attack_damage() * 0.5))
+	_pursue(target, source)
+	return target
+
+func _damage(source: UnitState, target: UnitState, raw: int, bypass := 0.0, status: StatusEffect = null, direct := false) -> void:
 	if target.is_dead:
 		return
-	var amount := int(raw * (1.0 - target.damage_reduction))
+	var amount := raw if direct else int(raw * (1.0 - target.damage_reduction))
 	var hit := DamageCalculator.calculate(amount, target.armor, bypass)
+	if target.braced and not direct:
+		hit.hp_damage = floori(hit.hp_damage * 0.7)
+		hit.bypass = mini(hit.bypass, hit.hp_damage)
 	target.armor -= hit.absorbed
 	var remaining := hit.absorbed
 	for modifier in target.modifiers:
@@ -180,10 +274,40 @@ func _status(source: UnitState, target: UnitState, status: StatusEffect) -> void
 		event.statuses_after.append(active.duplicate())
 	events.append(event)
 
+func _walk(actor: UnitState, dest: Vector2i) -> void:
+	var guards: Array[UnitState] = []
+	for guard: UnitState in state.units.values():
+		if guard.is_friendly != actor.is_friendly and guard.ready_reaction("Hoplomachus"):
+			guards.append(guard)
+	if not guards.is_empty():
+		var path := BattleGrid.move_path(state, actor, dest)
+		# A skill can travel farther than the normal movement budget.
+		if path.is_empty():
+			var step := BattleGrid.direction(dest - actor.cell)
+			for i in range(1, BattleGrid.distance(dest - actor.cell) + 1):
+				path.append(actor.cell + step * i)
+		var prev := actor.cell
+		for cell in path:
+			for guard in guards:
+				if guard.reaction_used or not BattleGrid.covers(guard, cell):
+					continue
+				if cell != dest and BattleGrid.covers(guard, prev):
+					continue
+				_react(guard)
+				if actor.cell != cell:
+					_step(actor, cell)
+				events.append(BattleEvent.new(Type.ATTACK, guard.id, actor.id))
+				_damage(guard, actor, int(guard.attack_damage() * 0.5))
+				if actor.is_dead:
+					return
+			prev = cell
+	_move(actor, dest)
+
 func _move(unit: UnitState, dest: Vector2i) -> void:
 	if not state.contains(dest):
 		return
 	events.append(BattleEvent.new(Type.MOVEMENT_STARTED, unit.id, 0, dest))
+	var attackers: Array[UnitState] = []
 	for watcher in state.overwatch_watchers.duplicate():
 		var shooter: UnitState = state.units.get(watcher.unit_id)
 		if not shooter or shooter.is_dead or shooter.is_friendly == unit.is_friendly:
@@ -193,12 +317,17 @@ func _move(unit: UnitState, dest: Vector2i) -> void:
 		var shot := watcher.effect as OverwatchEffect
 		state.overwatch_watchers.erase(watcher)
 		events.append(BattleEvent.new(Type.OVERWATCH, shooter.id, unit.id))
-		_hit(shooter, unit, int(shooter.attack_damage() * shot.damage_multiplier), shot.armor_bypass_percent)
+		var recipient := _intercept(unit, dest)
+		if recipient == unit:
+			attackers.append(shooter)
+		_damage(shooter, recipient, int(shooter.attack_damage() * shot.damage_multiplier), shot.armor_bypass_percent)
 		if unit.is_dead:
 			events.append(BattleEvent.new(Type.MOVEMENT_CANCELLED, unit.id, 0, dest))
 			return
-	unit.cell = dest
-	events.append(BattleEvent.new(Type.MOVED, unit.id, 0, dest))
+	if unit.cell != dest:
+		_step(unit, dest)
+	for shooter in attackers:
+		_pursue(unit, shooter)
 
 func _effect(actor: UnitState, target: UnitState, action: BattleAction, effect: SkillEffect) -> void:
 	var base := actor.class_data.attack_damage
@@ -206,7 +335,7 @@ func _effect(actor: UnitState, target: UnitState, action: BattleAction, effect: 
 		state.overwatch_watchers.append(BattleState.OverwatchState.new(actor.id, action.skill, effect))
 	elif effect is IroncladAdvanceEffect:
 		if action.destination != BattleAction.NO_CELL:
-			_move(actor, action.destination)
+			_walk(actor, action.destination)
 		if actor.is_dead:
 			return
 		for old in actor.modifiers.duplicate():
@@ -235,20 +364,22 @@ func _effect(actor: UnitState, target: UnitState, action: BattleAction, effect: 
 				break
 			var other := BattleGrid.unit_at(state, cell)
 			if other and other.is_friendly != actor.is_friendly:
-				_hit(actor, other, int(actor.attack_damage() * effect.damage_multiplier), effect.armor_bypass_percent)
+				_hit(actor, other, int(actor.attack_damage() * effect.damage_multiplier), effect.armor_bypass_percent, null, true)
 		actor.pattern_override = effect.stance_pattern
 		actor.override_turns_remaining = effect.stance_duration_turns
 		actor.temp_attack_bonus = effect.stance_attack_bonus
 		actor.attack_bonus_turns_remaining = effect.stance_duration_turns
 	else:
 		if effect is DamageEffect:
+			var execute := actor.has_upgrade("Thraex") and target.health * 2 <= target.max_health
 			for i in effect.hit_count:
-				_hit(actor, target, int(base * effect.damage_multiplier), effect.armor_bypass_percent, effect.applies_status)
-				if target.is_dead:
+				if target.is_dead or actor.is_dead or (i > 0 and not BattleGrid.adjacent(target.cell - actor.cell)):
 					break
+				_hit(actor, target, int(base * (1.5 if execute else effect.damage_multiplier)), 1.0 if execute else effect.armor_bypass_percent, effect.applies_status)
 		elif effect is DisarmEffect:
 			if effect.damage_multiplier > 0:
-				_hit(actor, target, int(base * effect.damage_multiplier), effect.armor_bypass_percent)
+				_hit(actor, target, int(base * effect.damage_multiplier), effect.armor_bypass_percent, effect.applies_status)
+				return
 			_status(actor, target, effect.applies_status)
 		elif effect is DamageAndSlowEffect:
 			var slow := SLOW.duplicate() as StatusEffect
@@ -262,13 +393,21 @@ func _effect(actor: UnitState, target: UnitState, action: BattleAction, effect: 
 func _displace(actor: UnitState, target: UnitState, effect: SkillEffect) -> void:
 	var base := actor.class_data.attack_damage
 	if effect is HookEffect and effect.damage_multiplier > 0:
-		_hit(actor, target, int(base * effect.damage_multiplier), 0.0, effect.applies_status)
+		if actor.is_friendly == target.is_friendly:
+			var dest := rescue_cell(actor, target)
+			_damage(actor, target, 5, 1.0, marker("Adrenaline"), true)
+			_move(target, dest)
+			return
+		target = _hit(actor, target, int(base * effect.damage_multiplier), 0.0, effect.applies_status)
 	elif effect is ShieldBashEffect:
-		_hit(actor, target, int(actor.attack_damage() * effect.damage_multiplier), effect.armor_bypass_percent)
-	if target.is_dead or (target.class_data and target.class_data.immune_to_forced_movement):
+		target = _hit(actor, target, int(actor.attack_damage() * effect.damage_multiplier), effect.armor_bypass_percent)
+	if not target or target.is_dead or (target.class_data and target.class_data.immune_to_forced_movement):
 		return
 	if effect is TauntEffect:
 		_status(actor, target, effect.taunt_status)
+		if actor.has_upgrade("Provocator"):
+			actor.braced = true
+			events.append(BattleEvent.new(Type.BUFF, actor.id, 0, actor.cell, "Braced"))
 	elif effect is HookEffect or effect is PullEffect:
 		var best := BattleAction.NO_CELL
 		var distance := 999999
@@ -287,7 +426,7 @@ func _displace(actor: UnitState, target: UnitState, effect: SkillEffect) -> void
 			if not BattleGrid.open(state, target.cell + step * i):
 				if effect is KnockbackEffect:
 					if effect.collision_damage_multiplier > 0:
-						_hit(actor, target, int(base * effect.collision_damage_multiplier))
+						_damage(actor, target, int(base * effect.collision_damage_multiplier))
 					_status(actor, target, effect.collision_status)
 				return
 		_move(target, target.cell + step * steps)

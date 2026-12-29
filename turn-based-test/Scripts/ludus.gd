@@ -6,6 +6,7 @@ const MUTED := Color("c2b9ae")
 const RISK := Color("ff9479")
 const JADE := Color("9eddbb")
 var market := false
+var training := false
 var scroll_y := 0
 var roster_scroll: ScrollContainer
 var d: Dictionary
@@ -78,7 +79,7 @@ func button(parent: Node, value: String, action: Callable, disabled := false, pr
 
 func confirm_action(message: String, action: Callable) -> void:
 	var dialog := ConfirmationDialog.new()
-	dialog.title = "Fighting Pits"
+	dialog.title = "Provincial Arenas" if Campaign.provincial() else "Fighting Pits"
 	dialog.dialog_text = message
 	dialog.confirmed.connect(action)
 	dialog.visibility_changed.connect(func():
@@ -119,7 +120,9 @@ func refresh() -> void:
 		return
 	show_roster()
 	var side := panel(Rect2(734, 136, 510, 708))
-	if market:
+	if training and Campaign.provincial():
+		show_training(side)
+	elif market:
 		show_market(side)
 	else:
 		preview(side)
@@ -137,6 +140,7 @@ func retry_save() -> void:
 func restart() -> void:
 	Campaign.new_run()
 	market = false
+	training = false
 	refresh()
 
 func results() -> void:
@@ -151,7 +155,7 @@ func results() -> void:
 	elif d.status == "lost":
 		title = "Game over"
 	label(box, title, 32, GOLD)
-	label(box, d.report, 20)
+	label(box, d.report, 17)
 	if d.status == "active":
 		button(box, "Return to Ludus", func():
 			d.report = ""
@@ -165,7 +169,7 @@ func results() -> void:
 func invitation() -> void:
 	var box := panel(Rect2(260, 100, 760, 670))
 	label(box, "Act II complete   /   Provincial invitation", 27, GOLD)
-	label(box, d.report, 16)
+	label(box, d.report, 14)
 	if d.roster.size() == Campaign.CAPACITY:
 		label(box, "Sell one contract to make room for your free gladiator.", 17, MUTED)
 		var scroll := ScrollContainer.new()
@@ -200,7 +204,13 @@ func show_roster() -> void:
 	var box := panel(Rect2(36, 136, 676, 708))
 	var header := row(box)
 	label(header, "Ludus    %d / 24" % d.roster.size(), 24, GOLD).size_flags_horizontal = SIZE_EXPAND_FILL
+	if Campaign.provincial():
+		button(header, "Battle preview" if training else "Training", func():
+			market = false
+			training = not training
+			refresh())
 	button(header, "Battle preview" if market else "Visit market", func():
+		training = false
 		market = not market
 		refresh())
 	label(box, "Squad  %d / %d    •    One per class. Bench injuries for one fight." % [d.squad.size(), Campaign.team_size()], 16, MUTED)
@@ -222,6 +232,7 @@ func show_roster() -> void:
 		info.size_flags_horizontal = SIZE_EXPAND_FILL
 		line.add_child(info)
 		label(info, g.title + "   /   " + g.role, 18)
+		label(info, "%d/15 XP   •   %s" % [g.xp, "Tier I" if g.trained else ("Training ready" if Campaign.provincial() and g.xp >= 6 else "Base")], 14, GOLD)
 		label(info, attributes(stats), 14, MUTED)
 		label(info, Campaign.INJURIES[g.injury], 15, RISK if g.injury else JADE)
 		if id in d.get("inspired", []):
@@ -243,6 +254,27 @@ func show_roster() -> void:
 func change(action: Callable) -> void:
 	action.call()
 	refresh()
+
+func show_training(box: VBoxContainer) -> void:
+	label(box, "Training    /    Tier I", 24, GOLD)
+	label(box, "Requires 6 XP and 100 Sestertii. XP is retained.", 16)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	box.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	for id in d.roster:
+		var g: Dictionary = d.roster[id]
+		var upgrade: Array = ClassData.TRAINING[g.role]
+		list.add_child(HSeparator.new())
+		var line := row(list)
+		label(line, "%s   /   %s   •   %d XP" % [g.title, g.role, g.xp], 16).size_flags_horizontal = SIZE_EXPAND_FILL
+		button(line, "Learned" if g.trained else "Train", confirm_action.bind("Permanently teach %s to %s for 100 Sestertii?" % [upgrade[0], g.title], change.bind(Campaign.train.bind(id))), not Campaign.can_train(id))
+		label(list, upgrade[0], 17, JADE if g.trained else GOLD)
+		var description := label(list, upgrade[1], 15, MUTED)
+		description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label(box, "Tier II unlocks in Act IV.", 16, MUTED)
 
 func show_market(box: VBoxContainer) -> void:
 	label(box, "Gladiator market", 24, GOLD)
@@ -278,7 +310,7 @@ func preview(box: VBoxContainer) -> void:
 		label(box, "Next fight    /    3 vs 3", 24, GOLD)
 	label(box, d.venue + "    •    " + d.layout, 18)
 	var grid := GridContainer.new()
-	grid.columns = 8
+	grid.columns = 10 if Campaign.provincial() else 8
 	grid.add_theme_constant_override("h_separation", 2)
 	grid.add_theme_constant_override("v_separation", 2)
 	grid.size_flags_horizontal = SIZE_SHRINK_CENTER
@@ -297,7 +329,13 @@ func preview(box: VBoxContainer) -> void:
 		portrait(line, stats, 48 if Campaign.provincial() else 60)
 		var info := VBoxContainer.new()
 		line.add_child(info)
-		label(info, role, 18)
+		if role in d.get("veterans", []):
+			var upgrade: Array = ClassData.TRAINING[role]
+			var title := label(info, role + "   •   " + upgrade[0], 16, GOLD)
+			title.mouse_filter = MOUSE_FILTER_STOP
+			title.tooltip_text = upgrade[1]
+		else:
+			label(info, role, 18)
 		label(info, attributes(stats), 15, MUTED)
 	label(box, "Victory  +%d    /    Defeat  +%d Sestertii" % [Campaign.reward_for(true), Campaign.reward_for(false)], 16, GOLD)
 	var risk := []

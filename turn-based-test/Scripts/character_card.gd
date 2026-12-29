@@ -1,6 +1,8 @@
 # res://scenes/character_card.gd
 extends VBoxContainer
 
+var training := CheckBox.new()
+var slot_key: String
 var squad: Array[String]
 var slot_index: int = 0
 
@@ -25,11 +27,18 @@ func _ready() -> void:
 func setup(index: int, team: Array[String]) -> void:
 	squad = team
 	slot_index = index
+	slot_key = ("ally" if is_same(team, SquadManager.squad_classes) else "enemy") + str(index)
+	training.text = "Tier I"
+	training.button_pressed = SquadManager.trained_slots.get(slot_key, false)
+	training.toggled.connect(func(enabled): SquadManager.trained_slots[slot_key] = enabled)
+	add_child(training)
 	update_ui()
 
 func update_ui() -> void:
 	var class_data = SquadManager.get_class_data(slot_index, squad)
 	if class_data:
+		training.disabled = not ClassData.TRAINING.has(class_data.display_name)
+		training.tooltip_text = "" if training.disabled else ClassData.TRAINING[class_data.display_name][1]
 		class_name_label.text = class_data.display_name
 		sprite_rect.texture = class_data.selection_art if class_data.selection_art else class_data.sprite_texture
 		sprite_rect.visible = sprite_rect.texture != null

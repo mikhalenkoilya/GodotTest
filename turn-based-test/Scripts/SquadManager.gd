@@ -2,6 +2,8 @@ extends Node
 
 var ai_player := false
 var quick_battle := false
+var quick_veterans := {true: [], false: []}
+var trained_slots := {}
 # Restart reloads the scene but keeps the current squads and layout.
 var quick_map := ""
 var arena_background := "Marketplace"
@@ -58,10 +60,30 @@ func generate_random_unique_squad(count: int) -> Array[String]:
 func generate_random_enemy_squad(count: int = 3) -> Array[String]:
 	return generate_random_unique_squad(count)
 
+func new_quick_battle() -> void:
+	quick_battle = true
+	randomize_teams(randi_range(3, 4))
+
+func _eligible_slots(team: Array[String]) -> Array:
+	var slots := []
+	for i in team.size():
+		if get_class_data(i, team).display_name in ClassData.TRAINING:
+			slots.append(i)
+	slots.shuffle()
+	return slots
+
 func randomize_teams(count := 3) -> void:
 	quick_map = ""
 	squad_classes = generate_random_unique_squad(count)
 	enemy_squad_classes = generate_random_enemy_squad(count)
+	quick_veterans = {true: [], false: []}
+	if quick_battle and count == 4:
+		var allies := _eligible_slots(squad_classes)
+		var enemies := _eligible_slots(enemy_squad_classes)
+		var limit := mini(allies.size(), enemies.size())
+		if limit > 0:
+			var veterans := randi_range(1, limit)
+			quick_veterans = {true: allies.slice(0, veterans), false: enemies.slice(0, veterans)}
 
 # Get the ClassData resource for a specific squad slot
 func get_class_data(slot_index: int, squad: Array[String]) -> ClassData:

@@ -42,6 +42,7 @@ var reachable_cells: Dictionary = {}
 var highlighted_cells: Array[Vector2i] = []
 var _preview_enemy: UnitState
 var _damage_target: Actor
+var _forecast_cell := BattleAction.NO_CELL
 var _preview_edges := PackedVector2Array()
 var _attack_preview_edges := PackedVector2Array()
 const PREVIEW_WIDTH := 2.0
@@ -200,7 +201,7 @@ func _submit(action: BattleAction) -> bool:
 		state = capture_battle_state()
 		state.current_unit_id = action.actor_id
 	var path: Array[Vector2i] = []
-	if playback_enabled and action.type == BattleAction.Type.MOVE and state.units.has(action.actor_id):
+	if playback_enabled and state.current_phase != Phase.RETREAT and action.type == BattleAction.Type.MOVE and state.units.has(action.actor_id):
 		path = BattleGrid.move_path(state, state.units[action.actor_id], action.destination)
 	var events := BattleRules.apply(state, action, battle_state != null)
 	if events.is_empty():
@@ -286,7 +287,7 @@ func _show_turn(actors: Dictionary[int, Actor]) -> void:
 			await get_tree().create_timer(0.5, false).timeout
 			if serial == _turn_serial:
 				_complete_actor_turn()
-		elif current_phase == Phase.ATTACK:
+		elif current_phase in [Phase.ATTACK, Phase.RETREAT]:
 			_switch_to_attack_phase()
 		else:
 			_highlight_available_moves(current_actor)
@@ -323,7 +324,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not is_processing_move:
 				if current_phase == Phase.MOVE:
 					_switch_to_attack_phase()
-				elif current_phase == Phase.ATTACK:
+				elif current_phase in [Phase.ATTACK, Phase.RETREAT]:
 					_complete_actor_turn()
 			return
 
@@ -375,7 +376,7 @@ func _handle_left_click(target_cell: Vector2i) -> void:
 	if not _is_human_turn() or not battle_state.contains(target_cell):
 		return
 	var id := current_actor.battle_id
-	if current_phase == Phase.MOVE:
+	if current_phase in [Phase.MOVE, Phase.RETREAT]:
 		if target_cell in reachable_cells:
 			await _submit(BattleAction.move(id, target_cell))
 		return
@@ -391,7 +392,18 @@ func _handle_left_click(target_cell: Vector2i) -> void:
 	if target_cell not in highlighted_cells:
 		return
 	var target := BattleGrid.unit_at(battle_state, target_cell)
-	if not target or target.is_friendly:
+	if target and target.is_friendly and selected_skill and battle_state.units[id].has_upgrade("Laquearius"):
+		var action := BattleAction.cast(id, selected_skill, target.id)
+		if BattleRules.new(battle_state).is_legal(action):
+			var dialog := ConfirmationDialog.new()
+			dialog.dialog_text = "Allied Rescue costs this ally 5 HP, ignoring armor. Proceed?"
+			dialog.confirmed.connect(func(): _submit(action))
+			dialog.visibility_changed.connect(func():
+				if not dialog.visible:
+					dialog.queue_free())
+			add_child(dialog)
+			dialog.popup_centered()
+	elif not target or target.is_friendly:
 		_complete_actor_turn()
 	elif selected_skill:
 		await _submit(BattleAction.cast(id, selected_skill, target.id))
@@ -399,6 +411,13 @@ func _handle_left_click(target_cell: Vector2i) -> void:
 		await _submit(BattleAction.attack(id, target.id))
 
 func _switch_to_attack_phase() -> void:
+	if battle_state.current_phase == Phase.RETREAT:
+		current_phase = Phase.RETREAT
+		selected_skill = null
+		_highlight_available_moves(current_actor)
+		if combat_ui:
+			combat_ui.update_phase_indicator(current_phase)
+		return
 	BattleRules.begin_attack(battle_state)
 	current_phase = battle_state.current_phase
 	if combat_ui:
@@ -490,7 +509,7 @@ func _get_tile_cost(cell: Vector2i) -> int:
 func _highlight_available_moves(actor: Actor) -> void:
 	_clear_highlight()
 	var unit := battle_state.units[actor.battle_id]
-	reachable_cells = BattleGrid.reachable(battle_state, unit.cell, unit.move_range())
+	reachable_cells = BattleGrid.steps(battle_state, unit) if current_phase == Phase.RETREAT else BattleGrid.reachable(battle_state, unit.cell, unit.move_range())
 	if grid_layer:
 		var source := _get_valid_source_id()
 		for cell in reachable_cells:
@@ -502,6 +521,12 @@ func _highlight_attack_range(actor: Actor) -> void:
 	var unit := battle_state.units[actor.battle_id]
 	var pattern := selected_skill.attack_pattern if selected_skill else unit.basic_pattern()
 	var offsets: Array = pattern.relative_cells if pattern and not pattern.relative_cells.is_empty() else BattleGrid.DIRECTIONS
+	if selected_skill and unit.has_upgrade("Dimachaerus") and not unit.is_rooted:
+		offsets = offsets.duplicate()
+		for step: Vector2i in BattleGrid.DIRECTIONS:
+			for reach in [2, 3]:
+				if BattleGrid.open(battle_state, unit.cell + step * (reach - 1)):
+					offsets.append(step * reach)
 	for offset: Vector2i in offsets:
 		var cell := unit.cell + offset
 		if battle_state.tile_cost(cell) < BattleState.BLOCKED and offset != Vector2i.ZERO and BattleGrid.covers(unit, cell, selected_skill):
@@ -510,6 +535,7 @@ func _highlight_attack_range(actor: Actor) -> void:
 			highlighted_cells.append(cell)
 
 func _clear_highlight() -> void:
+	_preview_step(BattleAction.NO_CELL)
 	_set_damage_preview(null)
 	if grid_layer:
 		for cell in highlighted_cells:
@@ -542,11 +568,26 @@ func _process(_delta: float) -> void:
 	if Engine.is_editor_hint() or not battle_state or not _is_human_turn():
 		return
 	var enemy: Actor
+	var step := BattleAction.NO_CELL
 	if not get_viewport().gui_get_hovered_control():
 		var cell := tile_map.local_to_map(tile_map.get_local_mouse_position())
 		enemy = _get_actor_at_cell(cell, enemy_actors)
+		if cell in reachable_cells:
+			step = cell
+	_preview_step(step)
 	_set_enemy_preview(_unit_for(enemy) if enemy else null)
 	_set_damage_preview(enemy)
+
+func _preview_step(cell: Vector2i) -> void:
+	if cell == _forecast_cell or not combat_ui or not combat_ui.player_card:
+		return
+	_forecast_cell = cell
+	combat_ui.player_card.set_damage_preview(null)
+	if cell != BattleAction.NO_CELL and battle_state:
+		var forecast := battle_state.clone()
+		var id := forecast.current_unit_id
+		BattleRules.apply(forecast, BattleAction.move(id, cell), false)
+		combat_ui.player_card.set_damage_preview(forecast.units[id])
 
 func _set_damage_preview(enemy: Actor) -> void:
 	if enemy and (current_phase != Phase.ATTACK or _unit_for(enemy).cell not in highlighted_cells
@@ -555,6 +596,8 @@ func _set_damage_preview(enemy: Actor) -> void:
 	# Changing the action clears the highlights and invalidates this cached hover.
 	if enemy == _damage_target:
 		return
+	if combat_ui and combat_ui.player_card:
+		combat_ui.player_card.set_damage_preview(null)
 	if is_instance_valid(_damage_target):
 		var old_bars := _damage_target.get_node_or_null("UnitBars") as UnitBars
 		if old_bars:
@@ -571,8 +614,20 @@ func _set_damage_preview(enemy: Actor) -> void:
 	if selected_skill:
 		action = BattleAction.cast(id, selected_skill, enemy.battle_id)
 	var forecast := battle_state.clone()
-	if BattleRules.apply(forecast, action, false).is_empty():
+	var prediction := BattleRules.apply(forecast, action, false)
+	if prediction.is_empty():
 		return
+	if combat_ui and combat_ui.player_card:
+		combat_ui.player_card.set_damage_preview(forecast.units[id])
+		var notes := PackedStringArray()
+		for event in prediction:
+			if event.type == BattleEvent.Type.BUFF:
+				notes.append(event.name)
+			if event.type == BattleEvent.Type.DAMAGE and event.target_id != enemy.battle_id:
+				notes.append("%s −%d" % [forecast.units[event.target_id].class_data.display_name, event.hp_damage + event.absorbed])
+		if selected_skill and forecast.units[id].has_upgrade("Thraex") and _unit_for(enemy).health * 2 <= _unit_for(enemy).max_health:
+			notes.append("Predator's Instinct")
+		combat_ui.player_card.forecast_label.text = "\n".join(notes)
 	var after := forecast.units[enemy.battle_id]
 	var before := _unit_for(enemy)
 	if after.armor == before.armor and after.health == before.health:
@@ -632,6 +687,10 @@ func _threat_offsets(unit: UnitState) -> Dictionary:
 					for offset in skill.attack_pattern.relative_cells:
 						offsets[offset] = true
 			continue
+		if unit.has_upgrade("Dimachaerus") and not unit.is_rooted:
+			for step: Vector2i in BattleGrid.DIRECTIONS:
+				offsets[step * 2] = true
+				offsets[step * 3] = true
 		for x in range(-skill.cast_range, skill.cast_range + 1):
 			for y in range(-skill.cast_range, skill.cast_range + 1):
 				var offset := Vector2i(x, y)

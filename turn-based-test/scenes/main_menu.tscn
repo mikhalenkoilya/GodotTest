@@ -35,17 +35,17 @@ offset_transform_enabled = true
 theme_override_constants/separation = 20
 alignment = 1
 
-[node name="Campaign" type="Button" parent="MainMenuContainer" unique_id=1965027347]
+[node name="NewCampaign" type="Button" parent="MainMenuContainer"]
 layout_mode = 2
-text = "Campaign"
+text = "New Campaign"
+
+[node name="Continue" type="Button" parent="MainMenuContainer" unique_id=1965027347]
+layout_mode = 2
+text = "Continue"
 
 [node name="QuickBattleButton" type="Button" parent="MainMenuContainer" unique_id=89647039]
 layout_mode = 2
-text = "Quick Battle 3v3"
-
-[node name="LargeBattle" type="Button" parent="MainMenuContainer" unique_id=1656675722]
-layout_mode = 2
-text = "Quick Battle 4v4"
+text = "Quick Battle"
 
 [node name="SetBattleButton" type="Button" parent="MainMenuContainer" unique_id=1040058623]
 layout_mode = 2
@@ -59,6 +59,11 @@ text = "Options"
 layout_mode = 2
 text = "Exit
 "
+
+[node name="ReplaceCampaign" type="ConfirmationDialog" parent="."]
+title = "New Campaign"
+dialog_text = "Replace your current campaign and its autosave? This cannot be undone."
+ok_button_text = "Start New Campaign"
 
 [node name="OptionsContainer" type="VBoxContainer" parent="." unique_id=854389231]
 layout_mode = 0

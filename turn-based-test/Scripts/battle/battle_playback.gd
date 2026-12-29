@@ -26,8 +26,12 @@ static func play(map: TileMapLayer, ui: Node, actors: Dictionary[int, Actor],
 				actor.movement_started.emit(actor, map.to_global(map.map_to_local(event.cell)))
 			Type.MOVED:
 				var points := PackedVector2Array()
-				for cell in path:
-					points.append(map.to_global(map.map_to_local(cell)))
+				if event.cell in path:
+					while not path.is_empty():
+						var cell := path.pop_front() as Vector2i
+						points.append(map.to_global(map.map_to_local(cell)))
+						if cell == event.cell:
+							break
 				if points.is_empty():
 					points.append(map.to_global(map.map_to_local(event.cell)))
 				await actor.present_move(points)

@@ -3,6 +3,25 @@ extends RefCounted
 
 ## Mutable combat data for one unit. Class, skill and pattern definitions
 ## are shared read-only. IDs start at 1 and are scoped to a single battle.
+var reaction_used := false
+var braced := false
+
+func has_upgrade(role: String) -> bool:
+	return class_data != null and class_data.trained and class_data.display_name == role
+
+func ready_reaction(role: String) -> bool:
+	if reaction_used or is_dead or is_stunned or not has_upgrade(role):
+		return false
+	if role in ["Retiarius", "Secutor"]:
+		return not is_rooted
+	return not is_disarmed
+
+func affected(label: String) -> bool:
+	for status in statuses:
+		if status.status_name == label:
+			return true
+	return false
+
 var id: int
 var is_friendly: bool
 var cell: Vector2i
@@ -50,7 +69,7 @@ func basic_pattern() -> AttackPattern:
 func move_range() -> int:
 	if is_rooted or is_stunned or not class_data:
 		return 0
-	var budget := class_data.move_range
+	var budget := class_data.move_range + int(affected("Adrenaline"))
 	for status in statuses:
 		if status.type == StatusEffect.Type.SLOW:
 			budget -= 1
@@ -79,6 +98,8 @@ func clone() -> UnitState:
 ## Keep existing card and bar bindings while refreshing a detached view.
 func copy_into(copy: UnitState) -> void:
 	copy.id = id
+	copy.reaction_used = reaction_used
+	copy.braced = braced
 	copy.is_friendly = is_friendly
 	copy.cell = cell
 	copy.class_data = class_data

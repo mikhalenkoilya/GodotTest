@@ -145,6 +145,11 @@ func _rank_turns(state: BattleState, limit: int) -> Array[Plan]:
 			var events := BattleRules.apply(result, action)
 			if events.is_empty() or result.units[actor.id].is_dead:
 				continue
+			var followup: BattleAction
+			if result.current_phase == BattleState.Phase.RETREAT:
+				var retreat := _retreat(result, action)
+				result = retreat.outcome
+				followup = retreat.actions[0]
 			var score: float = _evaluate(state, result, action) - _weights.movement_penalty * positions[cell]
 			if result.result != BattleState.Result.ONGOING:
 				var won := (result.result == BattleState.Result.FRIENDLY_WIN) == actor.is_friendly
@@ -158,6 +163,8 @@ func _rank_turns(state: BattleState, limit: int) -> Array[Plan]:
 			if move:
 				candidate.actions.append(move)
 			candidate.actions.append(action)
+			if followup:
+				candidate.actions.append(followup)
 			if passing:
 				hold = candidate
 			var index := choices.size()
@@ -173,9 +180,30 @@ func _rank_turns(state: BattleState, limit: int) -> Array[Plan]:
 		choices.append(hold)
 	return choices
 
+func _retreat(state: BattleState, attack: BattleAction) -> Plan:
+	var unit := state.units[state.current_unit_id]
+	var options := [BattleAction.end_turn(unit.id)]
+	for dest in BattleGrid.steps(state, unit):
+		options.append(BattleAction.move(unit.id, dest))
+	var best := Plan.new()
+	for option in options:
+		var result := state.clone()
+		BattleRules.apply(result, option)
+		var score := _evaluate(state, result, attack)
+		if score > best.score:
+			best.score = score
+			best.outcome = result
+			best.actions.assign([option])
+	return best
+
 func _candidates(state: BattleState) -> Array[BattleAction]:
 	var actor := state.units[state.current_unit_id]
 	var actions: Array[BattleAction] = []
+	if state.current_phase == BattleState.Phase.RETREAT:
+		for dest in BattleGrid.steps(state, actor):
+			actions.append(BattleAction.move(actor.id, dest))
+		actions.append(BattleAction.end_turn(actor.id))
+		return actions
 	var enemies: Array[UnitState] = []
 	for other: UnitState in state.units.values():
 		if other.is_dead or actor.is_friendly == other.is_friendly:
@@ -187,6 +215,10 @@ func _candidates(state: BattleState) -> Array[BattleAction]:
 			if not actor.can_use_skill(skill):
 				continue
 			if skill.requires_target:
+				if actor.has_upgrade("Laquearius"):
+					for ally: UnitState in state.units.values():
+						if ally.is_friendly == actor.is_friendly and ally.id != actor.id:
+							actions.append(BattleAction.cast(actor.id, skill, ally.id))
 				for enemy in enemies:
 					actions.append(BattleAction.cast(actor.id, skill, enemy.id))
 			else:
@@ -219,6 +251,13 @@ func _evaluate(before: BattleState, after: BattleState, action: BattleAction) ->
 				- old.temp_attack_bonus * old.attack_bonus_turns_remaining)
 		if old.is_friendly == actor.is_friendly:
 			score -= loss
+			if not unit.is_dead and actor.id != unit.id:
+				if actor.ready_reaction("Murmillo") and BattleGrid.distance(actor.cell - unit.cell) == 1:
+					score += 3.0
+				if actor.has_upgrade("Laquearius") and old.cell != unit.cell:
+					for foe: UnitState in after.units.values():
+						if not foe.is_dead and foe.is_friendly != actor.is_friendly and BattleGrid.covers(foe, old.cell) and not BattleGrid.covers(foe, unit.cell):
+							score += foe.attack_damage() * _weights.hp_weight
 			continue
 		score += loss
 		if unit.is_dead:
@@ -254,7 +293,7 @@ func _evaluate(before: BattleState, after: BattleState, action: BattleAction) ->
 	return score
 
 func _status_cost(unit: UnitState) -> float:
-	var cost := 0.0
+	var cost := 2.0 * _weights.hp_weight if unit.affected("Burn") else 0.0
 	for status in unit.statuses:
 		match status.type:
 			StatusEffect.Type.ROOT:

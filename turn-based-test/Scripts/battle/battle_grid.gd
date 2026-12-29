@@ -3,6 +3,20 @@ extends RefCounted
 
 const DIRECTIONS := [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
 
+static func adjacent(offset: Vector2i) -> bool:
+	return maxi(absi(offset.x), absi(offset.y)) == 1
+
+static func steps(state: BattleState, unit: UnitState) -> Dictionary:
+	var cells := {}
+	if unit.is_rooted or unit.is_stunned:
+		return cells
+	for x in range(-1, 2):
+		for y in range(-1, 2):
+			var dest := unit.cell + Vector2i(x, y)
+			if open(state, dest):
+				cells[dest] = 1
+	return cells
+
 static func distance(offset: Vector2i) -> int:
 	return absi(offset.x) + absi(offset.y)
 
@@ -65,6 +79,8 @@ static func advance_cells(state: BattleState, unit: UnitState, effect: IroncladA
 static func covers(unit: UnitState, cell: Vector2i, skill: SkillData = null) -> bool:
 	var offset := cell - unit.cell
 	if skill:
+		if unit.has_upgrade("Dimachaerus") and skill.display_name == "Flurry" and not unit.is_rooted:
+			return distance(offset) in [1, 2, 3] and (offset.x == 0 or offset.y == 0)
 		return skill_covers(skill, offset)
 	return basic_covers(unit, offset)
 

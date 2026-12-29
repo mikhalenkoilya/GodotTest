@@ -91,7 +91,14 @@ func _spawn_enemies() -> void:
 func _create_actor(class_data: ClassData, friendly: bool, index: int) -> Actor:
 	var new_actor = ACTOR_SCENE.instantiate()
 	new_actor.name = class_data.display_name + "_" + ("Ally" if friendly else "Enemy") + "_" + str(index)
-	new_actor.class_data = class_data
+	var trained := false
+	if Campaign.fighting:
+		trained = not friendly and class_data.display_name in Campaign.data.get("veterans", [])
+	elif SquadManager.quick_battle:
+		trained = SquadManager.squad_classes.size() == 4 and index in SquadManager.quick_veterans[friendly]
+	else:
+		trained = SquadManager.trained_slots.get(("ally" if friendly else "enemy") + str(index), false)
+	new_actor.class_data = class_data.with_training() if trained else class_data
 	new_actor.is_friendly = friendly
 	
 	var spawn_point_name = ("SpawnPoint_" if friendly else "EnemySpawnPoint_") + str(index)
@@ -184,6 +191,10 @@ func _on_game_over(player_won: bool) -> void:
 
 # 🆕 NEW: Instant restart with fresh random squads
 func _on_new_battle_pressed() -> void:
+	if SquadManager.quick_battle:
+		SquadManager.new_quick_battle()
+		get_tree().reload_current_scene()
+		return
 	print("🔄 Starting new battle...")
 	
 	# 1. Remove the game over overlay

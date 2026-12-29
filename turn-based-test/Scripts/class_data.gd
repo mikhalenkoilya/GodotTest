@@ -1,6 +1,26 @@
 class_name ClassData
 extends Resource
 
+var trained := false
+const TRAINING := {
+	"Thraex": ["Predator's Instinct", "Sica Cut at half HP or below deals 1.5× ATK and ignores armor."],
+	"Sagittarius": ["Incendiary Arrows", "Basic hits burn for 2 HP at the start of the target's next turn."],
+	"Laquearius": ["Allied Rescue", "Hook pulls an ally one tile for 5 HP and grants +1 Move next turn."],
+	"Velites": ["Hit & Run", "After Pinning Javelin, step one tile in any direction or skip."],
+	"Provocator": ["Braced Stance", "Taunt reduces incoming HP damage by 30% until your next turn."],
+	"Dimachaerus": ["Acrobatic Assault", "Flurry leaps up to two tiles in a straight line. Landing must be clear."],
+	"Hoplomachus": ["Spear Wall", "Once per round, strike a moving enemy in reach for 0.5× ATK."],
+	"Scissor": ["Hard Parry", "Once per round, block 5 melee damage and counter for 0.5× ATK."],
+	"Retiarius": ["Evasive Maneuver", "Dodge one melee hit per round and retreat one tile if possible."],
+	"Murmillo": ["Shield Wall", "Intercept one hit per round for an orthogonally adjacent ally."],
+	"Secutor": ["Relentless Pursuit", "Step toward a distant attacker once per enemy turn."],
+}
+
+func with_training() -> ClassData:
+	var unit := duplicate() as ClassData
+	unit.trained = display_name in TRAINING
+	return unit
+
 # Only set on the individual fighter's campaign copy.
 var injury_description := ""
 

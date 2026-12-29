@@ -36,6 +36,12 @@ func restore() -> void:
 		var saved = file.get_var()
 		if saved is Dictionary and saved.get("version") == 1:
 			data = saved
+			for g in data.roster.values():
+				g.merge({"xp":6 if provincial() else 0, "trained":false})
+			if provincial() and data.has("choices") and not data.has("veterans"):
+				for choice in data.choices:
+					assign_veterans(choice)
+				data.veterans = data.choices[data.selected].veterans
 			if editable() and not recoverable(distinct(), data.gold, data.offer, data.roster.size()):
 				data.status = "lost"
 			return
@@ -72,6 +78,8 @@ func new_run(act: int = 0) -> void:
 		"squad":[], "offer":"", "status":"active", "pending":false, "report":""}
 	for role in draw_classes(4):
 		recruit(role)
+		if provincial():
+			data.roster[data.next_id - 1].xp = start_settings.act_3_starting_xp
 		if data.squad.size() < team_size():
 			data.squad.append(data.next_id - 1)
 	roll_encounter()
@@ -115,6 +123,11 @@ func select_encounter(index: int) -> void:
 	data.merge(data.choices[index], true)
 	save()
 
+func assign_veterans(choice: Dictionary) -> void:
+	var roles: Array = choice.enemies.duplicate()
+	roles.shuffle()
+	choice.veterans = roles.slice(0, 4 if championship() else int(data.wins / 2))
+
 func roll_encounter() -> void:
 	if provincial():
 		if championship():
@@ -130,6 +143,8 @@ func roll_encounter() -> void:
 				if i == 1 and enemies.all(func(role): return role in data.choices[0].enemies):
 					enemies[0] = pool_classes().filter(func(role): return role not in enemies).pick_random()
 				data.choices.append({"venue":venues[i], "layout":layouts[i], "enemies":enemies})
+		for choice in data.choices:
+			assign_veterans(choice)
 		data.selected = 0
 		data.merge(data.choices[0], true)
 		return
@@ -150,7 +165,7 @@ func recruit(role: String) -> void:
 	var names := NAMES.duplicate()
 	for g in data.roster.values():
 		names.erase(g.title)
-	data.roster[data.next_id] = {"title":names.pick_random(), "role":role, "injury":0}
+	data.roster[data.next_id] = {"title":names.pick_random(), "role":role, "injury":0, "xp":0, "trained":false}
 	data.next_id += 1
 
 func editable() -> bool:
@@ -193,6 +208,8 @@ func distinct(exclude := -1) -> Array:
 	return roles
 
 func sale_price(id: int) -> int:
+	if data.roster[id].trained:
+		return 50 if not data.roster[id].injury else 25
 	return 25 if data.roster[id].injury == 0 else 10
 
 func sell(id: int) -> void:
@@ -226,6 +243,18 @@ func toggle(id: int) -> void:
 		data.squad.append(id)
 	save()
 
+func can_train(id: int) -> bool:
+	if not provincial() or not editable() or not data.roster.has(id):
+		return false
+	var g: Dictionary = data.roster[id]
+	return not g.trained and g.xp >= 6 and data.gold >= 100 and recoverable(distinct(), data.gold - 100, data.offer, data.roster.size())
+
+func train(id: int) -> void:
+	if can_train(id):
+		data.gold -= 100
+		data.roster[id].trained = true
+		save()
+
 func can_treat(id: int) -> bool:
 	return provincial() and editable() and data.roster.has(id) and data.roster[id].injury != 0 and data.gold >= TREATMENT and recoverable(distinct(), data.gold - TREATMENT, data.offer, data.roster.size())
 
@@ -246,6 +275,7 @@ func stats(id: int) -> ClassData:
 	var g: Dictionary = data.roster[id]
 	var base: ClassData = load("res://data/classes/%s.tres" % g.role)
 	var unit := base.duplicate() as ClassData
+	unit.trained = g.trained
 	if g.injury:
 		unit.injury_description = INJURIES[g.injury]
 	match g.injury:
@@ -292,6 +322,11 @@ func resolve(won: bool, fallen: Array) -> void:
 			else:
 				g.injury = randi_range(1, 3)
 				lines.append(g.title + " • " + INJURIES[g.injury])
+		if id in data.squad:
+			var before: int = g.xp
+			g.xp = mini(15, before + 1 + int(won) + int(id not in fallen))
+			var ready := "  •  Training available" if provincial() and not g.trained and before < 6 and g.xp >= 6 else ""
+			lines.append("%s   +%d XP   (%d/15)%s" % [g.title, g.xp - before, g.xp, ready])
 	if data.battles % 3 == 0:
 		data.offer = pool_classes().pick_random()
 		lines.append("Free recruit available • " + data.offer)

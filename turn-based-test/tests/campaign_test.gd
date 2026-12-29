@@ -6,6 +6,14 @@ func _initialize() -> void:
 func run() -> void:
 	var c = root.get_node("Campaign")
 	c.save_path = "user://act2_test_%d.save" % OS.get_process_id()
+	c.data = {}
+	c.save_error = false
+	change_scene_to_file("res://scenes/main_menu.tscn")
+	await scene_changed
+	assert(current_scene.get_node("MainMenuContainer/Continue").disabled)
+	current_scene.get_node("MainMenuContainer/NewCampaign").pressed.emit()
+	await scene_changed
+	assert(current_scene.scene_file_path == c.HUB and c.data.act == c.start_settings.starting_act)
 	c.new_run(2)
 	assert(not c.save_error)
 	assert(c.distinct().size() == 4 and c.data.gold == 100)
@@ -17,6 +25,8 @@ func run() -> void:
 	c.data.pending = true
 	c.resolve(false, [1, 2])
 	assert(c.data.roster[1].injury and c.data.wins == 0)
+	assert(c.data.roster[1].xp == 1 and c.data.roster[3].xp == 2 and c.data.roster[4].xp == 0)
+	assert(not c.can_train(3))
 	c.toggle(1)
 	c.toggle(4)
 	c.data.pending = true
@@ -69,8 +79,14 @@ func run() -> void:
 	c.new_run(2)
 	change_scene_to_file("res://scenes/main_menu.tscn")
 	await scene_changed
-	current_scene.get_node("MainMenuContainer/Campaign").pressed.emit()
+	assert(not current_scene.get_node("MainMenuContainer/Continue").disabled)
+	var saved_run = c.data.duplicate(true)
+	current_scene.get_node("MainMenuContainer/NewCampaign").pressed.emit()
+	assert(current_scene.get_node("ReplaceCampaign").visible)
+	current_scene.get_node("ReplaceCampaign").hide()
+	current_scene.get_node("MainMenuContainer/Continue").pressed.emit()
 	await scene_changed
+	assert(c.data == saved_run)
 	await process_frame
 	var hub = current_scene
 	assert(hub.roster_scroll.get_h_scroll_bar().max_value <= hub.roster_scroll.size.x)
@@ -155,6 +171,7 @@ func run() -> void:
 		if i == 0:
 			assert(c.data.offer in c.pool_classes())
 	assert(c.data.enemies == c.CHAMPIONS and c.data.gold == 860)
+	assert(c.data.veterans.size() == 4 and c.data.roster[1].xp == 15)
 	c.data.pending = true
 	c.resolve(false, [])
 	assert(c.data.enemies == c.CHAMPIONS and c.data.gold == 885)
@@ -176,6 +193,20 @@ func run() -> void:
 	c.data.squad = [3]
 	c.advance("Sagittarius")
 	assert(c.data.status == "lost")
+	c.new_run(3)
+	current_scene.training = true
+	current_scene.refresh()
+	await process_frame
+	c.train(1)
+	c.train(1)
+	assert(c.data.gold == 0 and c.stats(1).trained and not c.stats(2).trained)
+	assert(c.sale_price(1) == 50)
+	c.data.roster[2].erase("xp")
+	c.data.roster[2].erase("trained")
+	c.save()
+	c.restore()
+	assert(c.stats(1).trained and c.data.roster[2].xp == 6)
+	current_scene.training = false
 	c.start_settings.starting_act = 3
 	c.new_run()
 	assert(c.distinct().size() == 4 and c.pool_classes().size() == 11)
@@ -201,9 +232,37 @@ func run() -> void:
 	assert(c.data.gold == 200 and c.data.wins == 1)
 	change_scene_to_file("res://scenes/main_menu.tscn")
 	await scene_changed
-	current_scene.get_node("MainMenuContainer/LargeBattle").pressed.emit()
+	current_scene.get_node("MainMenuContainer/QuickBattleButton").pressed.emit()
 	await scene_changed
-	assert(current_scene.turn_manager.battle_state.units.size() == 8)
+	var squads = root.get_node("SquadManager")
+	assert(current_scene.turn_manager.battle_state.units.size() == 2 * squads.squad_classes.size())
+	current_scene.turn_manager.game_over.emit(true)
+	current_scene._on_new_battle_pressed()
+	await scene_changed
+	assert(current_scene.turn_manager.battle_state.units.size() == 2 * squads.squad_classes.size())
+	for count in [4, 3]:
+		for i in 50:
+			squads.randomize_teams(count)
+			var total = squads.quick_veterans[true].size()
+			assert(total == squads.quick_veterans[false].size())
+			assert(total == 0 if count == 3 else total >= 1 and total <= 4)
+			for friendly in [true, false]:
+				var team = squads.squad_classes if friendly else squads.enemy_squad_classes
+				for slot in squads.quick_veterans[friendly]:
+					assert(squads.get_class_data(slot, team).display_name in ClassData.TRAINING)
+	squads.randomize_teams(4)
+	var veterans = squads.quick_veterans.duplicate(true)
+	for restart in 2:
+		reload_current_scene()
+		await scene_changed
+		assert(squads.quick_veterans == veterans)
+		for friendly in [true, false]:
+			var trained := 0
+			for participant in current_scene.turn_manager.battle_state.units.values():
+				if participant.is_friendly == friendly and participant.class_data.trained:
+					trained += 1
+			assert(trained == veterans[friendly].size())
+	squads.quick_battle = false
 	change_scene_to_file("res://scenes/pre_combat_screen.tscn")
 	await scene_changed
 	await process_frame

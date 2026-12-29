@@ -244,6 +244,11 @@ func _build_action_dock() -> void:
 	player_card.visible = false   
 
 func update_phase_indicator(phase: BattleState.Phase) -> void:
+	end_turn_button.text = "Skip" if phase == BattleState.Phase.RETREAT else "End Turn"
+	if phase == BattleState.Phase.RETREAT:
+		skill_container.visible = false
+		phase_label.text = "Hit & Run"
+		return
 	phase_label.text = "● MOVE ▸ attack" if phase == BattleState.Phase.MOVE else "move ▸ ● ATTACK"
 
 func _on_end_turn_pressed() -> void:

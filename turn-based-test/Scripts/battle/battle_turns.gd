@@ -56,6 +56,8 @@ static func begin(state: BattleState, events: Array[BattleEvent]) -> void:
 		state.turn_queue.pop_front()
 	if state.turn_queue.is_empty():
 		state.round_number += 1
+		for id in alive:
+			state.units[id].reaction_used = false
 		alive.sort_custom(func(a: int, b: int):
 			var first := state.units[a].class_data
 			var second := state.units[b].class_data
@@ -66,6 +68,19 @@ static func begin(state: BattleState, events: Array[BattleEvent]) -> void:
 	state.current_unit_id = state.turn_queue.pop_front()
 	var actor := state.units[state.current_unit_id]
 	state.turn_start_cell = actor.cell
+	actor.braced = false
+	for id in alive:
+		if state.units[id].has_upgrade("Secutor"):
+			state.units[id].reaction_used = false
+	if actor.affected("Burn"):
+		actor.statuses = actor.statuses.filter(func(s): return s.status_name != "Burn")
+		var resolver := BattleRules.new(state)
+		resolver._damage(actor, actor, 2, 1.0, null, true)
+		events.append_array(resolver.events)
+		if actor.is_dead:
+			state.current_unit_id = 0
+			begin(state, events)
+			return
 	for watcher in state.overwatch_watchers.duplicate():
 		if watcher.unit_id == actor.id:
 			state.overwatch_watchers.erase(watcher)

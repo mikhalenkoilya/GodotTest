@@ -15,6 +15,7 @@ var armor_bar: ProgressBar
 var armor_label: Label
 var status_label: Label
 var injury_label: Label
+var forecast_label := Label.new()
 var _hp_fill := StyleBoxFlat.new()
 var _armor_fill := StyleBoxFlat.new()
 var _bonus_armor := Panel.new()
@@ -89,6 +90,13 @@ func _ready() -> void:
 	injury_label.add_theme_stylebox_override("normal", badge)
 	injury_label.hide()
 	add_child(injury_label)
+	forecast_label.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	forecast_label.size_flags_vertical = SIZE_SHRINK_BEGIN
+	forecast_label.add_theme_font_size_override("font_size", 13)
+	forecast_label.add_theme_color_override("font_color", Color("#ffe395"))
+	forecast_label.add_theme_constant_override("outline_size", 5)
+	forecast_label.mouse_filter = MOUSE_FILTER_IGNORE
+	add_child(forecast_label)
 
 func _make_bar_row(is_hp: bool) -> Control:
 	var container := Control.new()
@@ -165,6 +173,7 @@ func bind(unit: UnitState) -> void:
 	refresh()
 
 func set_damage_preview(after: UnitState) -> void:
+	forecast_label.text = ""
 	_armor_loss.hide()
 	_hp_loss.hide()
 	if after and _unit and after.id == _unit.id:
@@ -202,6 +211,13 @@ func refresh() -> void:
 	_bonus_armor.anchor_left = float(base) / armor_max
 
 	var lines := PackedStringArray()
+	if _unit.class_data and _unit.class_data.trained:
+		var role := _unit.class_data.display_name
+		lines.append(ClassData.TRAINING[role][0])
+		if role in ["Murmillo", "Secutor", "Hoplomachus", "Scissor", "Retiarius"]:
+			lines.append("Spent" if _unit.reaction_used else ("Ready" if _unit.ready_reaction(role) else "Disabled"))
+		if _unit.braced:
+			lines.append("Braced −30%")
 	for status in _unit.statuses:
 		var turns := "turn" if status.duration == 1 else "turns"
 		lines.append("%s · %d %s" % [status.status_name, status.duration, turns])

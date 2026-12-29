@@ -111,8 +111,8 @@ func test_quick_restart_keeps_layout_until_new_battle():
 	assert_true(SquadManager.quick_map.is_empty())
 
 func test_new_battle_replaces_previous_obstacles():
-	SquadManager.quick_battle = true
-	SquadManager.quick_map = "Island"
+	SquadManager.quick_battle = false
+	SquadManager.obstacle_map = "Island"
 	var world = preload("res://scenes/world.tscn").instantiate()
 	add_child_autofree(world)
 	var tiles: TileMapLayer = world.get_node("Tiles")
@@ -120,6 +120,7 @@ func test_new_battle_replaces_previous_obstacles():
 	var old_sprites := props.get_children()
 	assert_eq(old_sprites.size(), 8)
 
+	SquadManager.obstacle_map = "Switchback"
 	world.turn_manager.game_over.emit(true)
 	var overlay := world.get_node("GameOverOverlay") as CanvasLayer
 	var new_battle := overlay.find_children("*", "Button", true, false)[0] as Button
@@ -128,7 +129,7 @@ func test_new_battle_replaces_previous_obstacles():
 	assert_same(world.obstacle_sprites, props)
 	for sprite in old_sprites:
 		assert_false(is_instance_valid(sprite))
-	var layout: Array = world.QUICK_MAPS[SquadManager.quick_map]
+	var layout: Array = world.QUICK_MAPS[SquadManager.obstacle_map]
 	assert_eq(props.get_child_count(), layout.size() * 2)
 	var board: BattleState = world.turn_manager.battle_state
 	for y in 8:

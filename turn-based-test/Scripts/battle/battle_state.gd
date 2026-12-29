@@ -2,7 +2,7 @@ class_name BattleState
 extends RefCounted
 
 ## A decision point between actions. No scene nodes or presentation state.
-enum Phase { MOVE, ATTACK }
+enum Phase { MOVE, ATTACK, RETREAT }
 enum Result { ONGOING, FRIENDLY_WIN, ENEMY_WIN }
 var result := Result.ONGOING
 const NO_UNIT := 0

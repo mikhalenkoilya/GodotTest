@@ -116,6 +116,8 @@ func _setup(s: int) -> BattleState:
 		unit.id = i + 1
 		unit.cell = spawns[i]
 		unit.class_data = pool[i % 3]
+		if OS.get_environment("GTG_TIER1") == "1":
+			unit.class_data = unit.class_data.with_training()
 		unit.is_friendly = i < 3
 		unit.health = unit.max_health
 		unit.armor = unit.max_armor

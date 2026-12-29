@@ -165,6 +165,9 @@ func _build_card(skill: SkillData, is_basic: bool) -> void:
 	header.add_child(_chip(badge["text"], badge["color"]))
 
 	var raw := "Standard weapon strike: 1.0x ATK physical damage to one target within your attack shape. Does not end your turn early." if is_basic else skill.description
+	if _unit and _unit.class_data and _unit.class_data.trained:
+		var upgrade: Array = ClassData.TRAINING[_unit.class_data.display_name]
+		raw += "\n\nTier I  •  %s\n%s" % upgrade
 	var desc := RichTextLabel.new()
 	desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	desc.bbcode_enabled = true
@@ -298,7 +301,7 @@ func _range_text(skill: SkillData, is_basic: bool) -> String:
 	if not skill.requires_target:
 		return "Zone: " + str(skill.cast_range)
 	var lo := skill.min_range
-	var hi := skill.cast_range
+	var hi := 3 if _unit and _unit.has_upgrade("Dimachaerus") and not _unit.is_rooted else skill.cast_range
 	if hi <= 1 and lo <= 1:
 		return "Range: Adjacent"
 	if lo == hi:
