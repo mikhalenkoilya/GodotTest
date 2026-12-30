@@ -168,7 +168,7 @@ func bind(unit: UnitState) -> void:
 	
 	# 🆕 Update border color based on faction
 	if _sb:
-		_sb.border_color = Color("#38BDF8") if unit.is_friendly else Color("#EF4444")
+		_sb.border_color = Color("#20b666") if unit.is_friendly else Color("#e32d35")
 	
 	refresh()
 

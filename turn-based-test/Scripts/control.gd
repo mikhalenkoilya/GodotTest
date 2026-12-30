@@ -15,6 +15,7 @@ func _ready() -> void:
 	format.select(SquadManager.squad_classes.size() - 3)
 	$Layout/Arena.add_child(format)
 	format.item_selected.connect(_format_changed)
+	
 	SquadManager.enemy_squad_classes = SquadManager.generate_random_enemy_squad(SquadManager.squad_classes.size())
 	var large := SquadManager.squad_classes.size() == 4
 	_spawn_character_cards(%PlayerCards, SquadManager.squad_classes)
@@ -23,7 +24,15 @@ func _ready() -> void:
 	_setup_selector(%ObstacleMap, Arena.LARGE.keys() if large else Arena.LAYOUTS.keys(), SquadManager.obstacle_map)
 	_update_arena(0)
 	preview.draw.connect(_draw_preview)
+	
 	%StartBattleButton.pressed.connect(_on_start_battle_pressed)
+	
+	var back_button := Button.new()
+	back_button.text = "Back to Main Menu"
+	back_button.custom_minimum_size = Vector2(220, 48)
+	back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	$Layout.add_child(back_button)
+	back_button.pressed.connect(_on_back_to_menu_pressed)
 
 func _format_changed(index: int) -> void:
 	var squad := SquadManager.squad_classes
@@ -65,3 +74,6 @@ func _spawn_character_cards(container: HBoxContainer, squad: Array[String]) -> v
 
 func _on_start_battle_pressed() -> void:
 	get_tree().change_scene_to_file("res://scenes/world.tscn")
+
+func _on_back_to_menu_pressed() -> void:
+	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")

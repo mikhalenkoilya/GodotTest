@@ -3,12 +3,12 @@
 [ext_resource type="Script" uid="uid://clhvvs4m7est4" path="res://Scripts/world.gd" id="1_4mrxx"]
 [ext_resource type="PackedScene" uid="uid://bg6pdutko2jlr" path="res://scenes/CombatUI.tscn" id="2_e3hyu"]
 [ext_resource type="Script" uid="uid://cpgqxjldxpy06" path="res://Scripts/camera_2d.gd" id="2_w7kh3"]
-[ext_resource type="Texture2D" path="res://ART/Tilemap/grid.png" id="4_4mrxx"]
-[ext_resource type="Texture2D" path="res://ART/orena.png" id="4_i7141"]
-[ext_resource type="Texture2D" path="res://ART/Tilemap/move+attack.png" id="5_i7141"]
+[ext_resource type="Texture2D" uid="uid://bjef148bl8y3x" path="res://ART/Tilemap/grid.png" id="4_4mrxx"]
+[ext_resource type="Texture2D" uid="uid://nodp6vmeymx8" path="res://ART/orena.png" id="4_i7141"]
+[ext_resource type="Texture2D" uid="uid://k1c4sqqfyyus" path="res://ART/Tilemap/move+attack.png" id="5_i7141"]
 [ext_resource type="Script" uid="uid://qefyhqelaun" path="res://Scripts/TurnManager.gd" id="6_4mrxx"]
-[ext_resource type="Resource" path="res://data/ai/player.tres" id="7_player_ai"]
-[ext_resource type="Resource" path="res://data/ai/enemy.tres" id="8_enemy_ai"]
+[ext_resource type="Resource" uid="uid://dj5maf7b0qegs" path="res://data/ai/player.tres" id="7_player_ai"]
+[ext_resource type="Resource" uid="uid://fn8hvcst0qgq" path="res://data/ai/enemy.tres" id="8_enemy_ai"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_4mrxx"]
 texture = ExtResource("4_i7141")
