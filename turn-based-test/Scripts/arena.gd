@@ -22,6 +22,7 @@ const BACKGROUNDS := {
 	PIT: {
 		"floor": preload("res://data/quick_battle/art/underground_pit.png"),
 		"obstacle": preload("res://data/quick_battle/art/pit_pillar.svg"),
+		"scale": 0.7,
 		"grid": Color(0.25, 0.12, 0.05, 0.55),
 	},
 }
@@ -36,6 +37,14 @@ const LAYOUTS := {
 	# Staggered screens let units switch lanes in the middle.
 	"Switchback": [Vector2i(2, 2), Vector2i(2, 3), Vector2i(3, 5)],
 	"Stalls": [Vector2i(2, 1), Vector2i(3, 1), Vector2i(2, 4), Vector2i(3, 4), Vector2i(2, 6)],
+	# A stepped central wall leaves two clear rows along each flank.
+	"Spine": [Vector2i(3, 2), Vector2i(3, 3), Vector2i(3, 4)],
+	# Opposing L-shaped corners frame a wide central fighting area.
+	"Courtyard": [Vector2i(2, 1), Vector2i(3, 1), Vector2i(2, 2)],
+}
+
+# Existing campaign saves and replay records may still name these layouts.
+const RETIRED := {
 	"Cellars": [Vector2i(2, 0), Vector2i(2, 1), Vector2i(2, 2), Vector2i(3, 4), Vector2i(3, 5), Vector2i(3, 6)],
 	"Barricades": [Vector2i(2, 2), Vector2i(3, 2), Vector2i(3, 3), Vector2i(2, 5), Vector2i(2, 6)],
 	"Colonnade": [Vector2i(2, 1), Vector2i(2, 3), Vector2i(2, 5), Vector2i(3, 2), Vector2i(3, 6)],
@@ -59,7 +68,7 @@ static func obstacle_cells(layout: String) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	var large := LARGE.has(layout)
 	var last := Vector2i(9, 9) if large else Vector2i(7, 7)
-	var half: Array = LARGE[layout] if large else LAYOUTS[layout]
+	var half: Array = LARGE[layout] if large else LAYOUTS.get(layout, RETIRED.get(layout))
 	for cell: Vector2i in half:
 		cells.append(cell)
 		cells.append(last - cell)

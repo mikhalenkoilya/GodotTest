@@ -26,7 +26,8 @@ static func direction(offset: Vector2i) -> Vector2i:
 	return Vector2i(0, signi(offset.y))
 
 static func unit_at(state: BattleState, cell: Vector2i) -> UnitState:
-	for unit: UnitState in state.units.values():
+	for id in state.units:
+		var unit := state.units[id]
 		if not unit.is_dead and unit.cell == cell:
 			return unit
 	return null
@@ -56,6 +57,9 @@ static func reachable(state: BattleState, origin: Vector2i, budget: int, parents
 static func move_path(state: BattleState, unit: UnitState, dest: Vector2i) -> Array[Vector2i]:
 	var parents: Dictionary[Vector2i, Vector2i] = {}
 	reachable(state, unit.cell, unit.move_range(), parents)
+	return trace_path(parents, dest)
+
+static func trace_path(parents: Dictionary, dest: Vector2i) -> Array[Vector2i]:
 	var path: Array[Vector2i] = []
 	while parents.has(dest):
 		path.push_front(dest)

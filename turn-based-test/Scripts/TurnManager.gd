@@ -482,7 +482,7 @@ func _execute_ai_turn(serial: int) -> void:
 	var snapshot := battle_state.clone()
 	var worker := Thread.new()
 	_planner = worker
-	var started := worker.start(ai.plan_turn.bind(snapshot)) == OK
+	var started := not OS.has_feature("web") and worker.start(ai.plan_turn.bind(snapshot)) == OK
 	await get_tree().create_timer(0.4, false).timeout
 	while serial == _turn_serial and (get_tree().paused or (started and worker.is_alive())):
 		await get_tree().process_frame

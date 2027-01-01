@@ -13,6 +13,7 @@
 [resource]
 script = ExtResource("1_xb5ls")
 display_name = "Velites"
+tactical_role = 1
 max_hp = 25
 attack_damage = 11
 move_range = 2

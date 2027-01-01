@@ -13,6 +13,7 @@
 [resource]
 script = ExtResource("1_pgf8t")
 display_name = "Laquearius"
+tactical_role = 1
 attack_damage = 11
 move_range = 3
 initiative = 9

@@ -8,6 +8,15 @@ var result := Result.ONGOING
 const NO_UNIT := 0
 const DEFAULT_ARENA := Rect2i(0, 0, 8, 8)
 const BLOCKED := 9999
+const GRID_CLASS := &"NativeBattleGrid"
+const EXTENSION := "res://bin/neural_predictor.gdextension"
+
+# Headless tools may run before the editor refreshes its extension list.
+static func _static_init() -> void:
+	if not Engine.is_editor_hint() and OS.has_feature("windows") and OS.has_feature("x86_64") \
+			and not ClassDB.class_exists(GRID_CLASS) and FileAccess.file_exists("res://bin/neural_predictor.dll") \
+			and FileAccess.file_exists(EXTENSION) and not GDExtensionManager.is_extension_loaded(EXTENSION):
+		GDExtensionManager.load_extension(EXTENSION)
 
 class OverwatchState:
 	var unit_id: int
@@ -20,6 +29,8 @@ class OverwatchState:
 		effect = reaction
 
 var units: Dictionary[int, UnitState] = {}
+# Friendly and enemy consecutive skill turns, respectively.
+var skill_streaks := Vector2i.ZERO
 var current_unit_id := NO_UNIT
 var current_phase := Phase.MOVE
 var turn_start_cell: Vector2i
@@ -43,7 +54,11 @@ func tile_cost(cell: Vector2i) -> int:
 
 func clone() -> BattleState:
 	var copy := BattleState.new(_tile_costs, arena_bounds)
+	copy._grid = _grid
+	copy._grid_bounds = _grid_bounds
+	copy._paths = _paths
 	copy.result = result
+	copy.skill_streaks = skill_streaks
 	copy.current_unit_id = current_unit_id
 	copy.current_phase = current_phase
 	copy.turn_start_cell = turn_start_cell
@@ -54,3 +69,130 @@ func clone() -> BattleState:
 	for watcher in overwatch_watchers:
 		copy.overwatch_watchers.append(OverwatchState.new(watcher.unit_id, watcher.skill, watcher.effect))
 	return copy
+
+# Only a planner's private working copy has active frames. Watcher entries are
+# immutable. Statuses and armor modifiers belong to the touched unit snapshot.
+class UndoFrame:
+	var parent: UndoFrame
+	var paths: WalkingPaths
+	var grid: RefCounted
+	var grid_bounds: Rect2i
+	var saved: Dictionary[int, UnitState] = {}
+	var skill_streaks: Vector2i
+	var actor: int
+	var phase: Phase
+	var start: Vector2i
+	var round_index: int
+	var outcome: Result
+	var queue: Array[int]
+	var watchers: Array[OverwatchState]
+
+var frame: UndoFrame
+
+func checkpoint() -> void:
+	var next := UndoFrame.new()
+	next.parent = frame
+	next.paths = _paths
+	next.grid = _grid
+	next.grid_bounds = _grid_bounds
+	next.skill_streaks = skill_streaks
+	next.actor = current_unit_id
+	next.phase = current_phase
+	next.start = turn_start_cell
+	next.round_index = round_number
+	next.outcome = result
+	next.queue = turn_queue.duplicate()
+	next.watchers = overwatch_watchers.duplicate()
+	frame = next
+
+func touch(unit: UnitState) -> void:
+	if frame and not frame.saved.has(unit.id):
+		frame.saved[unit.id] = unit.clone()
+
+# Reacquire unit references by ID after rollback.
+func rollback() -> void:
+	_paths = frame.paths
+	_grid = frame.grid
+	_grid_bounds = frame.grid_bounds
+	for id in frame.saved:
+		units[id] = frame.saved[id]
+	skill_streaks = frame.skill_streaks
+	current_unit_id = frame.actor
+	current_phase = frame.phase
+	turn_start_cell = frame.start
+	round_number = frame.round_index
+	result = frame.outcome
+	turn_queue = frame.queue
+	overwatch_watchers = frame.watchers
+	frame = frame.parent
+
+# The grid owns immutable terrain and adjacency. Snapshots contain the packed
+# fields and directed costs. Clones and undo frames can share both safely.
+var _grid: RefCounted
+var _grid_bounds: Rect2i
+var _paths: WalkingPaths
+
+func walking_grid() -> RefCounted:
+	if _grid != null and _grid_bounds == arena_bounds:
+		return _grid
+	if not ClassDB.class_exists(GRID_CLASS):
+		return null
+	var costs := PackedInt32Array()
+	var width := arena_bounds.size.x
+	costs.resize(arena_bounds.get_area())
+	for i in costs.size():
+		var cell := arena_bounds.position + Vector2i(i % width, i / width)
+		costs[i] = _tile_costs.get(cell, 1)
+	var grid: RefCounted = ClassDB.instantiate(GRID_CLASS)
+	if not grid or not grid.setup(width, costs, BLOCKED):
+		push_error("Unsupported terrain for native walking distances")
+		return null
+	_grid = grid
+	_grid_bounds = arena_bounds
+	return _grid
+
+class WalkingPaths:
+	var grid: RefCounted
+	var positions: Dictionary[int, int]
+	var slots: Dictionary[int, int] = {}
+	var snapshot: PackedInt32Array
+
+	func _init(terrain: RefCounted, cells: Dictionary[int, int], old: WalkingPaths) -> void:
+		grid = terrain
+		positions = cells
+		for id in cells:
+			slots[id] = slots.size()
+		var previous := old.snapshot if old else PackedInt32Array()
+		snapshot = grid.advance(PackedInt32Array(cells.values()), previous)
+
+	func distance(source: int, target: int) -> int:
+		if not slots.has(source) or not slots.has(target):
+			return -1
+		# The matrix follows the count and the list of occupied cells.
+		var n := slots.size()
+		return snapshot[1 + n + slots[source] * n + slots[target]]
+
+# Compare geometry lazily to cover pushes, deaths and direct state edits.
+func walking_paths() -> WalkingPaths:
+	var grid := walking_grid()
+	if not grid:
+		return null
+	var positions: Dictionary[int, int] = {}
+	for id in units:
+		var unit := units[id]
+		if not unit.is_dead and contains(unit.cell):
+			var cell := unit.cell - arena_bounds.position
+			positions[id] = cell.y * arena_bounds.size.x + cell.x
+	var old := _paths if _paths and _paths.grid == grid else null
+	if old and old.positions == positions:
+		return old
+	var next := WalkingPaths.new(grid, positions, old)
+	if next.snapshot.is_empty():
+		push_error("Could not compute native walking distances")
+		return null
+	_paths = next
+	return _paths
+
+func walking_distance(source: int, target: int) -> int:
+	var paths := walking_paths()
+	return paths.distance(source, target) if paths else -1

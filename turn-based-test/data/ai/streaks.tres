@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="AIConfig" format=3]
+
+[ext_resource type="Script" path="res://Scripts/ai_config.gd" id="1_config"]
+
+[resource]
+script = ExtResource("1_config")
+search_depth = 7
+adaptive_search = false
+future_discount = 0.9
+use_streaks = true

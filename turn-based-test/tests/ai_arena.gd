@@ -17,6 +17,7 @@ const PROFILES := {
 	"lock": {"armor_weight": 0.15, "disarm_per_attack": 2.0, "stun_value": 35.0, "root_base": 8.0, "ranged_distance_weight": 2.0},
 	"sniper": {"armor_weight": 0.15, "ranged_distance_weight": 2.0, "threat_penalty": 2.0, "pull_bonus": 0.0, "pull_denial_bonus": 0.0},
 	"tempo": {"armor_weight": 0.25, "ranged_distance_weight": 1.5, "attack_buff_weight": 0.3, "overwatch_base": 1.0, "disarm_per_attack": 1.6, "threat_penalty": 0.6},
+	"streaks": {"future_discount": 0.9, "use_streaks": true},
 	"foresight": {"future_discount": 0.9},
 	"immediate": {"future_discount": 0.1},
 	"balanced": {"armor_weight": 0.2, "future_discount": 0.8, "ranged_distance_weight": 1.5, "disarm_per_attack": 1.6, "stun_value": 28.0},
@@ -53,6 +54,11 @@ func _run():
 			push_error("Unknown profile " + name)
 			quit(1)
 			return
+	_load_board()
+	print(arena.arena_bounds, spawns, arena._tile_costs, classes.size())
+	_play(args)
+
+func _load_board():
 	var world: Node = load("res://scenes/world.tscn").instantiate()
 	var tiles: TileMapLayer = world.get_node("Tiles")
 	var costs: Dictionary[Vector2i, int] = {}
@@ -65,8 +71,9 @@ func _run():
 			spawns.append(tiles.local_to_map(tiles.to_local(world.get_node(prefix + str(slot)).global_position)))
 	world.free()
 	for path in root.get_node("SquadManager").available_classes:
-		classes.append(load(path))
-	print(arena.arena_bounds, spawns, costs, classes.size())
+		classes.append(_load_class(path))
+
+func _play(args):
 	var opponent := _planner(args[4], int(args[0]))
 	for i in int(args[2]):
 		var s := int(args[1]) + i
@@ -126,3 +133,17 @@ func _setup(s: int) -> BattleState:
 		board.units[unit.id] = unit
 	BattleRules.start(board)
 	return board
+
+# Missing portraits should not prevent a headless match. Keep placeholders
+# alive until the class has acquired the textures from the resource cache.
+func _load_class(path: String) -> ClassData:
+	var placeholders: Array[Texture2D] = []
+	for line in FileAccess.get_file_as_string(path).split("\n"):
+		if not line.begins_with('[ext_resource type="Texture2D"'):
+			continue
+		var texture_path := line.get_slice('path="', 1).get_slice('"', 0)
+		if not texture_path.is_empty() and not ResourceLoader.exists(texture_path):
+			var texture := PlaceholderTexture2D.new()
+			texture.take_over_path(texture_path)
+			placeholders.append(texture)
+	return load(path)

@@ -7,6 +7,8 @@ const Type = BattleEvent.Type
 const Kind = BattleAction.Type
 const Modifier = IroncladAdvanceEffect.StatModifier
 
+var silent := false
+var move_parents: Dictionary
 var state: BattleState
 var events: Array[BattleEvent] = []
 
@@ -35,12 +37,22 @@ static func apply(battle: BattleState, action: BattleAction, advance_turn := tru
 	var resolver := BattleRules.new(battle)
 	if not resolver.is_legal(action):
 		return []
-	var turn_ended := resolver._resolve(action)
+	return resolver.apply_validated(action, advance_turn)
+
+## Search only. The caller has already checked legality on this position.
+func simulate(action: BattleAction) -> void:
+	silent = true
+	apply_validated(action)
+
+func apply_validated(action: BattleAction, advance_turn := true) -> Array[BattleEvent]:
+	var turn_ended := _resolve(action)
 	if turn_ended and advance_turn:
-		BattleTurns.finish(battle, resolver.events)
-	elif not advance_turn and resolver.events.any(func(event: BattleEvent): return event.type == Type.DEATH):
-		BattleTurns.check_victory(battle, resolver.events)
-	return resolver.events
+		# Declining a retreat still completes the attack that opened it.
+		var passed := action.type == Kind.END_TURN and state.current_phase != BattleState.Phase.RETREAT
+		BattleTurns.finish(state, events, silent, passed)
+	elif not advance_turn and events.any(func(event: BattleEvent): return event.type == Type.DEATH):
+		BattleTurns.check_victory(state, events)
+	return events
 
 func is_legal(action: BattleAction) -> bool:
 	if not action or action.actor_id != state.current_unit_id or state.result != BattleState.Result.ONGOING:
@@ -125,19 +137,23 @@ func _resolve(action: BattleAction) -> bool:
 			begin_attack(state)
 			return actor.is_dead
 		Kind.ATTACK:
-			events.append(BattleEvent.new(Type.ATTACK, actor.id, target.id))
+			if not silent:
+				events.append(BattleEvent.new(Type.ATTACK, actor.id, target.id))
 			var burn := marker("Burn") if actor.has_upgrade("Sagittarius") else null
 			_hit(actor, target, actor.attack_damage(), 0.0, burn)
 			return true
 		Kind.USE_SKILL:
+			state.touch(actor)
 			var skill := action.skill
 			if target and actor.has_upgrade("Dimachaerus") and BattleGrid.distance(target.cell - actor.cell) > 1:
 				_move(actor, landing(actor, target))
 				if actor.is_dead:
 					return true
-			var cast_event := BattleEvent.new(Type.SKILL, actor.id, action.target_id, action.destination, skill.display_name)
-			cast_event.animation = skill.animation
-			events.append(cast_event)
+			actor.skill_this_turn = true
+			if not silent:
+				var cast_event := BattleEvent.new(Type.SKILL, actor.id, action.target_id, action.destination, skill.display_name)
+				cast_event.animation = skill.animation
+				events.append(cast_event)
 			for effect in skill.effects:
 				if actor.is_dead:
 					return true
@@ -165,12 +181,19 @@ func marker(label: String) -> StatusEffect:
 	return effect
 
 func _react(unit: UnitState) -> void:
+	state.touch(unit)
 	unit.reaction_used = true
-	events.append(BattleEvent.new(Type.BUFF, unit.id, 0, unit.cell, ClassData.TRAINING[unit.class_data.display_name][0]))
+	if not silent:
+		events.append(BattleEvent.new(Type.BUFF, unit.id, 0, unit.cell, ClassData.TRAINING[unit.class_data.display_name][0]))
 
 func _step(unit: UnitState, dest: Vector2i) -> void:
+	state.touch(unit)
+	# The active unit's final tile is checked at turn end, after any retreat.
+	if unit.id != state.current_unit_id and dest != unit.cell:
+		unit.stationary_turns = 0
 	unit.cell = dest
-	events.append(BattleEvent.new(Type.MOVED, unit.id, 0, dest))
+	if not silent:
+		events.append(BattleEvent.new(Type.MOVED, unit.id, 0, dest))
 
 func _pursue(target: UnitState, source: UnitState) -> void:
 	if not target.ready_reaction("Secutor") or source.is_dead:
@@ -215,7 +238,8 @@ func _hit(source: UnitState, target: UnitState, raw: int, bypass := 0.0, status:
 		raw = maxi(0, raw - 5)
 	_damage(source, target, raw, bypass, status)
 	if parry and not target.is_dead:
-		events.append(BattleEvent.new(Type.ATTACK, target.id, source.id))
+		if not silent:
+			events.append(BattleEvent.new(Type.ATTACK, target.id, source.id))
 		_damage(target, source, int(target.attack_damage() * 0.5))
 	_pursue(target, source)
 	return target
@@ -228,6 +252,16 @@ func _damage(source: UnitState, target: UnitState, raw: int, bypass := 0.0, stat
 	if target.braced and not direct:
 		hit.hp_damage = floori(hit.hp_damage * 0.7)
 		hit.bypass = mini(hit.bypass, hit.hp_damage)
+	state.touch(target)
+	if hit.absorbed > 0 or hit.hp_damage > 0:
+		# Reactions and burn break safety, but only active attacks build streaks.
+		target.safe_attack = false
+		target.unpunished_streak = 0
+		if source.id == state.current_unit_id and source.is_friendly != target.is_friendly:
+			state.touch(source)
+			source.dealt_this_turn = true
+			source.safe_attack = true
+			target.hit_this_turn = true
 	target.armor -= hit.absorbed
 	var remaining := hit.absorbed
 	for modifier in target.modifiers:
@@ -239,29 +273,34 @@ func _damage(source: UnitState, target: UnitState, raw: int, bypass := 0.0, stat
 	target.temp_armor -= temporary
 	target.armor_base = maxi(0, target.armor_base - (remaining - temporary))
 	target.health = maxi(0, target.health - hit.hp_damage)
-	var event := BattleEvent.new(Type.DAMAGE, source.id, target.id)
-	event.absorbed = hit.absorbed
-	event.hp_damage = hit.hp_damage
-	event.bypass = hit.bypass
-	event.health_after = target.health
-	event.armor_after = target.armor
-	events.append(event)
+	if not silent:
+		var event := BattleEvent.new(Type.DAMAGE, source.id, target.id)
+		event.absorbed = hit.absorbed
+		event.hp_damage = hit.hp_damage
+		event.bypass = hit.bypass
+		event.health_after = target.health
+		event.armor_after = target.armor
+		events.append(event)
 	if target.health > 0:
 		_status(source, target, status)
 		return
 	target.is_dead = true
+	target.hit_this_turn = false
 	state.turn_queue.erase(target.id)
 	for watcher in state.overwatch_watchers.duplicate():
 		if watcher.unit_id == target.id:
 			state.overwatch_watchers.erase(watcher)
 	for unit: UnitState in state.units.values():
 		if unit.taunt_source_id == target.id:
+			state.touch(unit)
 			unit.taunt_source_id = 0
-	events.append(BattleEvent.new(Type.DEATH, target.id))
+	if not silent:
+		events.append(BattleEvent.new(Type.DEATH, target.id))
 
 func _status(source: UnitState, target: UnitState, status: StatusEffect) -> void:
 	if not status or target.is_dead:
 		return
+	state.touch(target)
 	for existing in target.statuses.duplicate():
 		if existing.status_name == status.status_name:
 			target.statuses.erase(existing)
@@ -269,10 +308,11 @@ func _status(source: UnitState, target: UnitState, status: StatusEffect) -> void
 	target.refresh_flags()
 	if status.type == StatusEffect.Type.TAUNTED:
 		target.taunt_source_id = source.id
-	var event := BattleEvent.new(Type.STATUS, source.id, target.id, target.cell, status.status_name)
-	for active in target.statuses:
-		event.statuses_after.append(active.duplicate())
-	events.append(event)
+	if not silent:
+		var event := BattleEvent.new(Type.STATUS, source.id, target.id, target.cell, status.status_name)
+		for active in target.statuses:
+			event.statuses_after.append(active.duplicate())
+		events.append(event)
 
 func _walk(actor: UnitState, dest: Vector2i) -> void:
 	var guards: Array[UnitState] = []
@@ -280,7 +320,7 @@ func _walk(actor: UnitState, dest: Vector2i) -> void:
 		if guard.is_friendly != actor.is_friendly and guard.ready_reaction("Hoplomachus"):
 			guards.append(guard)
 	if not guards.is_empty():
-		var path := BattleGrid.move_path(state, actor, dest)
+		var path := BattleGrid.trace_path(move_parents, dest) if move_parents else BattleGrid.move_path(state, actor, dest)
 		# A skill can travel farther than the normal movement budget.
 		if path.is_empty():
 			var step := BattleGrid.direction(dest - actor.cell)
@@ -296,7 +336,8 @@ func _walk(actor: UnitState, dest: Vector2i) -> void:
 				_react(guard)
 				if actor.cell != cell:
 					_step(actor, cell)
-				events.append(BattleEvent.new(Type.ATTACK, guard.id, actor.id))
+				if not silent:
+					events.append(BattleEvent.new(Type.ATTACK, guard.id, actor.id))
 				_damage(guard, actor, int(guard.attack_damage() * 0.5))
 				if actor.is_dead:
 					return
@@ -306,7 +347,8 @@ func _walk(actor: UnitState, dest: Vector2i) -> void:
 func _move(unit: UnitState, dest: Vector2i) -> void:
 	if not state.contains(dest):
 		return
-	events.append(BattleEvent.new(Type.MOVEMENT_STARTED, unit.id, 0, dest))
+	if not silent:
+		events.append(BattleEvent.new(Type.MOVEMENT_STARTED, unit.id, 0, dest))
 	var attackers: Array[UnitState] = []
 	for watcher in state.overwatch_watchers.duplicate():
 		var shooter: UnitState = state.units.get(watcher.unit_id)
@@ -316,13 +358,15 @@ func _move(unit: UnitState, dest: Vector2i) -> void:
 			continue
 		var shot := watcher.effect as OverwatchEffect
 		state.overwatch_watchers.erase(watcher)
-		events.append(BattleEvent.new(Type.OVERWATCH, shooter.id, unit.id))
+		if not silent:
+			events.append(BattleEvent.new(Type.OVERWATCH, shooter.id, unit.id))
 		var recipient := _intercept(unit, dest)
 		if recipient == unit:
 			attackers.append(shooter)
 		_damage(shooter, recipient, int(shooter.attack_damage() * shot.damage_multiplier), shot.armor_bypass_percent)
 		if unit.is_dead:
-			events.append(BattleEvent.new(Type.MOVEMENT_CANCELLED, unit.id, 0, dest))
+			if not silent:
+				events.append(BattleEvent.new(Type.MOVEMENT_CANCELLED, unit.id, 0, dest))
 			return
 	if unit.cell != dest:
 		_step(unit, dest)
@@ -388,7 +432,8 @@ func _effect(actor: UnitState, target: UnitState, action: BattleAction, effect: 
 		else:
 			_displace(actor, target, effect)
 		return
-	events.append(BattleEvent.new(Type.BUFF, actor.id, 0, actor.cell, action.skill.display_name))
+	if not silent:
+		events.append(BattleEvent.new(Type.BUFF, actor.id, 0, actor.cell, action.skill.display_name))
 
 func _displace(actor: UnitState, target: UnitState, effect: SkillEffect) -> void:
 	var base := actor.class_data.attack_damage
@@ -407,7 +452,8 @@ func _displace(actor: UnitState, target: UnitState, effect: SkillEffect) -> void
 		_status(actor, target, effect.taunt_status)
 		if actor.has_upgrade("Provocator"):
 			actor.braced = true
-			events.append(BattleEvent.new(Type.BUFF, actor.id, 0, actor.cell, "Braced"))
+			if not silent:
+				events.append(BattleEvent.new(Type.BUFF, actor.id, 0, actor.cell, "Braced"))
 	elif effect is HookEffect or effect is PullEffect:
 		var best := BattleAction.NO_CELL
 		var distance := 999999

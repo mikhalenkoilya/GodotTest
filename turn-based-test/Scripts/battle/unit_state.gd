@@ -25,6 +25,18 @@ func affected(label: String) -> bool:
 var id: int
 var is_friendly: bool
 var cell: Vector2i
+## Consecutive passes on the same tile, saturated at the AI penalty cap.
+var stationary_turns := 0
+# Completed turns plus pending facts for multi-action turns and reactions.
+const STREAK_CAP := 4
+const SAFE_CAP := 6
+var focus_streak := 0
+var damage_streak := 0
+var unpunished_streak := 0
+var safe_attack := false
+var hit_this_turn := false
+var dealt_this_turn := false
+var skill_this_turn := false
 var class_data: ClassData
 var attack_pattern: AttackPattern
 var health: int
@@ -102,6 +114,14 @@ func copy_into(copy: UnitState) -> void:
 	copy.braced = braced
 	copy.is_friendly = is_friendly
 	copy.cell = cell
+	copy.stationary_turns = stationary_turns
+	copy.focus_streak = focus_streak
+	copy.damage_streak = damage_streak
+	copy.unpunished_streak = unpunished_streak
+	copy.safe_attack = safe_attack
+	copy.hit_this_turn = hit_this_turn
+	copy.dealt_this_turn = dealt_this_turn
+	copy.skill_this_turn = skill_this_turn
 	copy.class_data = class_data
 	copy.attack_pattern = attack_pattern
 	copy.health = health

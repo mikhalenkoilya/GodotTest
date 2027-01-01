@@ -1,7 +1,11 @@
 class_name ClassData
 extends Resource
 
-var trained := false
+var trained: bool = false:
+	get:
+		return trained or tier2
+## Tier II includes Tier I. The existing campaign currently awards Tier I only.
+@export var tier2 := false
 const TRAINING := {
 	"Thraex": ["Predator's Instinct", "Sica Cut at half HP or below deals 1.5× ATK and ignores armor."],
 	"Sagittarius": ["Incendiary Arrows", "Basic hits burn for 2 HP at the start of the target's next turn."],
@@ -25,6 +29,8 @@ func with_training() -> ClassData:
 var injury_description := ""
 
 @export var display_name: String = "Gladiator"
+enum TacticalRole { FRONTLINE, BACKLINE }
+@export var tactical_role := TacticalRole.FRONTLINE
 @export var max_hp: int = 25
 @export var attack_damage: int = 10
 @export var move_range: int = 2

@@ -68,7 +68,7 @@ func test_set_battle_combines_each_background_and_layout():
 	var layout: OptionButton = setup.get_node("%ObstacleMap")
 	assert_eq(background.item_count, 4)
 	assert_eq(background.text, "Marketplace")
-	assert_eq(layout.item_count, 9)
+	assert_eq(layout.item_count, 7)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	assert_true(setup.get_global_rect().encloses(setup.get_node("%StartBattleButton").get_global_rect()))
@@ -161,7 +161,7 @@ func test_quick_maps_are_symmetric_connected_and_clear_of_spawns():
 	for cell in tiles.get_used_cells():
 		assert_eq(initial.tile_cost(cell), BattleState.BLOCKED)
 	manager.reset_battle()
-	assert_eq(world.QUICK_MAPS.size(), 9)
+	assert_eq(world.QUICK_MAPS.size(), 7)
 	for map_name in world.QUICK_MAPS:
 		var layout: Array = world.QUICK_MAPS[map_name]
 		world._show_quick_map(map_name)

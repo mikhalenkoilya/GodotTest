@@ -14,10 +14,10 @@ const CAPACITY := 24
 const PRICE := 100
 const ARENA := preload("res://Scripts/arena.gd")
 const VENUES := {
-	"Marketplace": ["Stalls", "Island", "Barricades"],
-	"Taverna Basement": ["Cellars", "Gate", "Stalls"],
-	"Favela Ludus": ["Barricades", "Switchback", "Gate"],
-	ARENA.PIT: ["Colonnade", "Gauntlet"],
+	"Marketplace": ["Stalls", "Island"],
+	"Taverna Basement": ["Gate", "Stalls"],
+	"Favela Ludus": ["Courtyard", "Switchback", "Gate"],
+	ARENA.PIT: ["Spine", "Open"],
 }
 const HUB := "res://scenes/ludus.tscn"
 var save_path := "user://act2.save"

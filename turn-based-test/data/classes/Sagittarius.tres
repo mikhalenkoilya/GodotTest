@@ -12,6 +12,7 @@
 [resource]
 script = ExtResource("1_wpc2r")
 display_name = "Sagittarius"
+tactical_role = 1
 max_hp = 25
 attack_damage = 12
 move_range = 2

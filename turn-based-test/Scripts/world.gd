@@ -12,10 +12,8 @@ const QUICK_BACKGROUNDS := {
 	"Gate": "Taverna Basement",
 	"Switchback": "Favela Ludus",
 	"Stalls": "Marketplace",
-	"Cellars": "Taverna Basement",
-	"Barricades": "Favela Ludus",
-	"Colonnade": Arena.PIT,
-	"Gauntlet": Arena.PIT,
+	"Spine": Arena.PIT,
+	"Courtyard": "Favela Ludus",
 }
 
 @onready var turn_manager: Node = $Tiles/TurnManager

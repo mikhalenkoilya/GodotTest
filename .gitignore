@@ -1,5 +1,26 @@
 *.import
 export_presets.cfg
+/build/
+__pycache__/
+*.py[cod]
+
+# Local training archives, checkpoints and model experiments
+*.npz
+*.npy
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*
+/training/*.dat
+/training/*.bin
+/training/*.tres
+/turn-based-test/data/ai/*.tres
+!/turn-based-test/data/ai/enemy.tres
+!/turn-based-test/data/ai/player.tres
+!/turn-based-test/data/ai/neural.tres
+!/turn-based-test/data/ai/streaks.tres
+!/turn-based-test/data/ai/value_v1.tres
+
 *.tmp
 *.log
 .vscode/
