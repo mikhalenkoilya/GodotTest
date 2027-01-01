@@ -3,6 +3,34 @@ extends SceneTree
 func _initialize() -> void:
 	run.call_deferred()
 
+func check_ludus_squad(hub, c) -> void:
+	c.new_run(2)
+	c.recruit(c.data.roster[1].role)
+	c.data.roster[5].injury = 1
+	hub.refresh()
+	var page = hub.get_node("Page")
+	var bench = hub.squad_buttons[1]
+	var substitute = hub.squad_buttons[5]
+	var deploy = hub.deploy_button
+	assert(bench.text == "Bench" and substitute.disabled and not deploy.disabled)
+	hub.squad_buttons[2].pressed.emit()
+	assert(hub.get_node("Page") == page and hub.squad_label.text.begins_with("Squad  2 / 3"))
+	assert(deploy.disabled and substitute.disabled and not hub.squad_buttons[4].disabled)
+	hub.squad_buttons[2].pressed.emit()
+	bench.pressed.emit()
+	assert(bench.text == "Select" and not substitute.disabled)
+	substitute.pressed.emit()
+	assert(substitute.text == "Bench" and bench.disabled and not deploy.disabled)
+	assert(hub.risk_label.text.contains("Injured"))
+	deploy.pressed.emit()
+	var dialog = hub.find_children("*", "ConfirmationDialog", false, false)[0]
+	assert(dialog.dialog_text.contains(c.data.roster[5].title))
+	dialog.hide()
+	substitute.pressed.emit()
+	assert(not hub.risk_label.text.contains("Injured") and deploy.disabled)
+	var saved = FileAccess.open(c.save_path, FileAccess.READ).get_var()
+	assert(saved.squad == c.data.squad and saved.squad.size() == 2)
+
 func run() -> void:
 	var c = root.get_node("Campaign")
 	c.save_path = "user://act2_test_%d.save" % OS.get_process_id()
@@ -14,6 +42,7 @@ func run() -> void:
 	current_scene.get_node("MainMenuContainer/NewCampaign").pressed.emit()
 	await scene_changed
 	assert(current_scene.scene_file_path == c.HUB and c.data.act == c.start_settings.starting_act)
+	check_ludus_squad(current_scene, c)
 	c.new_run(2)
 	assert(not c.save_error)
 	assert(c.distinct().size() == 4 and c.data.gold == 100)
@@ -102,6 +131,11 @@ func run() -> void:
 	hub.refresh()
 	await process_frame
 	assert(hub.roster_scroll.get_v_scroll_bar().visible)
+	var roster_scroll = hub.roster_scroll
+	roster_scroll.scroll_vertical = 100
+	hub.squad_buttons[1].pressed.emit()
+	await process_frame
+	assert(hub.market and hub.roster_scroll == roster_scroll and roster_scroll.scroll_vertical == 100)
 	c.new_run(2)
 	var card := UnitCard.new()
 	root.add_child(card)

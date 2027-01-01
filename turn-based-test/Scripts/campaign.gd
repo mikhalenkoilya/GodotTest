@@ -271,9 +271,10 @@ func reward_for(won: bool) -> int:
 		return 250
 	return 100 if won else 25
 
-func stats(id: int) -> ClassData:
+func stats(id: int, base: ClassData = null) -> ClassData:
 	var g: Dictionary = data.roster[id]
-	var base: ClassData = load("res://data/classes/%s.tres" % g.role)
+	if base == null:
+		base = load("res://data/classes/%s.tres" % g.role)
 	var unit := base.duplicate() as ClassData
 	unit.trained = g.trained
 	if g.injury:

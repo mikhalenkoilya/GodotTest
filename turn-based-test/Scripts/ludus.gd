@@ -10,6 +10,11 @@ var training := false
 var scroll_y := 0
 var roster_scroll: ScrollContainer
 var d: Dictionary
+var class_cache: Dictionary[String, ClassData] = {}
+var squad_buttons: Dictionary[int, Button] = {}
+var squad_label: Label
+var risk_label: Label
+var deploy_button: Button
 
 func _ready() -> void:
 	if Campaign.data.is_empty() and not Campaign.save_error:
@@ -59,6 +64,12 @@ func button(parent: Node, value: String, action: Callable, disabled := false, pr
 	btn.disabled = disabled
 	btn.custom_minimum_size = Vector2(90, 40)
 	btn.add_theme_font_size_override("font_size", 16)
+	style_button(btn, primary)
+	btn.pressed.connect(action)
+	parent.add_child(btn)
+	return btn
+
+func style_button(btn: Button, primary: bool) -> void:
 	btn.add_theme_color_override("font_color", Color("251a10") if primary else IVORY)
 	for state in ["normal", "hover", "pressed", "disabled"]:
 		var style := StyleBoxFlat.new()
@@ -73,9 +84,6 @@ func button(parent: Node, value: String, action: Callable, disabled := false, pr
 		style.content_margin_left = 12
 		style.content_margin_right = 12
 		btn.add_theme_stylebox_override(state, style)
-	btn.pressed.connect(action)
-	parent.add_child(btn)
-	return btn
 
 func confirm_action(message: String, action: Callable) -> void:
 	var dialog := ConfirmationDialog.new()
@@ -91,6 +99,10 @@ func confirm_action(message: String, action: Callable) -> void:
 func refresh() -> void:
 	if is_instance_valid(roster_scroll):
 		scroll_y = roster_scroll.scroll_vertical
+	squad_buttons.clear()
+	squad_label = null
+	risk_label = null
+	deploy_button = null
 	if has_node("Page"):
 		var old := $Page
 		remove_child(old)
@@ -126,6 +138,7 @@ func refresh() -> void:
 		show_market(side)
 	else:
 		preview(side)
+	update_squad()
 
 func retry_save() -> void:
 	if d.is_empty():
@@ -184,10 +197,16 @@ func invitation() -> void:
 	label(box, "Choose one free gladiator to enter the 4v4 provincial games.", 18)
 	for role in Campaign.NEW_CLASSES:
 		var line := row(box)
-		var unit: ClassData = load("res://data/classes/%s.tres" % role)
+		var unit := base_class(role)
 		portrait(line, unit, 60)
 		label(line, attributes(unit), 15).size_flags_horizontal = SIZE_EXPAND_FILL
 		button(line, role, confirm_action.bind("Enter Act III with %s?" % role, change.bind(Campaign.advance.bind(role))))
+
+func base_class(role: String) -> ClassData:
+	# Keep the class and its art alive across page rebuilds, only while Ludus is open.
+	if not class_cache.has(role):
+		class_cache[role] = load("res://data/classes/%s.tres" % role)
+	return class_cache[role]
 
 func portrait(parent: Node, stats: ClassData, width: int) -> void:
 	var art := TextureRect.new()
@@ -213,7 +232,7 @@ func show_roster() -> void:
 		training = false
 		market = not market
 		refresh())
-	label(box, "Squad  %d / %d    •    One per class. Bench injuries for one fight." % [d.squad.size(), Campaign.team_size()], 16, MUTED)
+	squad_label = label(box, "", 16, MUTED)
 	if Campaign.provincial():
 		label(box, "Infirmary    /    Treat an injury immediately for 40 Sestertii.", 15, JADE)
 	roster_scroll = ScrollContainer.new()
@@ -226,7 +245,7 @@ func show_roster() -> void:
 		list.add_child(HSeparator.new())
 		var line := row(list)
 		var g: Dictionary = d.roster[id]
-		var stats := Campaign.stats(id)
+		var stats := Campaign.stats(id, base_class(g.role))
 		portrait(line, stats, 82)
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = SIZE_EXPAND_FILL
@@ -237,8 +256,7 @@ func show_roster() -> void:
 		label(info, Campaign.INJURIES[g.injury], 15, RISK if g.injury else JADE)
 		if id in d.get("inspired", []):
 			label(info, "+2 HP included for next battle", 14, GOLD)
-		var chosen: bool = id in d.squad
-		button(line, "Bench" if chosen else "Select", change.bind(Campaign.toggle.bind(id)), not chosen and not Campaign.can_select(id), chosen)
+		squad_buttons[id] = button(line, "Select", toggle_fighter.bind(id))
 		if Campaign.provincial() and g.injury:
 			button(info, "Treat 40", confirm_action.bind("Heal %s for 40 Sestertii?" % g.title, change.bind(Campaign.treat.bind(id))), not Campaign.can_treat(id))
 		var price := Campaign.sale_price(id)
@@ -250,6 +268,30 @@ func show_roster() -> void:
 		button(actions, "Set free", confirm_action.bind(message, change.bind(Campaign.dismiss.bind(id, true))), locked)
 	roster_scroll.set_deferred("scroll_vertical", scroll_y)
 	label(box, "Free recruit in %d battle(s)" % (3 - d.battles % 3) if d.offer == "" else "Free recruit available  •  " + d.offer, 17, GOLD)
+
+func toggle_fighter(id: int) -> void:
+	Campaign.toggle(id)
+	if Campaign.save_error:
+		refresh()
+	else:
+		update_squad()
+
+func update_squad() -> void:
+	squad_label.text = "Squad  %d / %d    •    One per class. Bench injuries for one fight." % [d.squad.size(), Campaign.team_size()]
+	for id in squad_buttons:
+		var btn := squad_buttons[id]
+		var chosen: bool = id in d.squad
+		var caption := "Bench" if chosen else "Select"
+		if btn.text != caption:
+			btn.text = caption
+			style_button(btn, chosen)
+		btn.disabled = not chosen and not Campaign.can_select(id)
+	if deploy_button:
+		deploy_button.disabled = d.squad.size() != Campaign.team_size()
+	if risk_label:
+		var at_risk := not injured_squad().is_empty()
+		risk_label.text = "Injured fighters risk permanent death." if at_risk else "Select a full squad to deploy."
+		risk_label.add_theme_color_override("font_color", RISK if at_risk else MUTED)
 
 func change(action: Callable) -> void:
 	action.call()
@@ -290,7 +332,7 @@ func show_market(box: VBoxContainer) -> void:
 	scroll.add_child(list)
 	for role in Campaign.pool_classes():
 		var line := row(list)
-		portrait(line, load("res://data/classes/%s.tres" % role), 64)
+		portrait(line, base_class(role), 64)
 		label(line, role, 19).size_flags_horizontal = SIZE_EXPAND_FILL
 		button(line, "Hire %d" % Campaign.price(role), change.bind(Campaign.hire.bind(role)), not Campaign.can_hire(role))
 	if d.offer != "":
@@ -324,7 +366,7 @@ func preview(box: VBoxContainer) -> void:
 		grid.add_child(tile)
 	label(box, "Gold tiles mark obstacles", 14, MUTED).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for role in d.enemies:
-		var stats: ClassData = load("res://data/classes/%s.tres" % role)
+		var stats := base_class(role)
 		var line := row(box)
 		portrait(line, stats, 48 if Campaign.provincial() else 60)
 		var info := VBoxContainer.new()
@@ -338,17 +380,21 @@ func preview(box: VBoxContainer) -> void:
 			label(info, role, 18)
 		label(info, attributes(stats), 15, MUTED)
 	label(box, "Victory  +%d    /    Defeat  +%d Sestertii" % [Campaign.reward_for(true), Campaign.reward_for(false)], 16, GOLD)
-	var risk := []
-	for id in d.squad:
-		if d.roster[id].injury:
-			risk.append(d.roster[id].title)
 	if Campaign.sine_missio():
 		label(box, "Every knockout means permanent death.", 16, RISK)
 	else:
-		label(box, "Injured fighters risk permanent death." if risk else "Select a full squad to deploy.", 16, RISK if risk else MUTED)
-	button(box, "Enter arena", deploy.bind(risk), d.squad.size() != Campaign.team_size(), true)
+		risk_label = label(box, "", 16)
+	deploy_button = button(box, "Enter arena", deploy, false, true)
 
-func deploy(risk: Array) -> void:
+func injured_squad() -> Array[String]:
+	var risk: Array[String] = []
+	for id in d.squad:
+		if d.roster[id].injury:
+			risk.append(d.roster[id].title)
+	return risk
+
+func deploy() -> void:
+	var risk := injured_squad()
 	if Campaign.sine_missio():
 		confirm_action("SINE MISSIO — No mercy\nEvery fighter reduced to 0 HP dies permanently,\neven if healthy. Enter the pit?", start_fight)
 	elif risk.is_empty():
