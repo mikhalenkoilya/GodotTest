@@ -155,7 +155,16 @@ atlas = ExtResource("1")
 region = Rect2(1050, 150, 150, 150)
 
 [resource]
-animations = [{
+animations = [{"frames": [
+{"duration": 1.0, "texture": SubResource("idle5")},
+{"duration": 1.0, "texture": SubResource("shield_bash1")},
+{"duration": 1.0, "texture": SubResource("shield_bash2")},
+{"duration": 1.0, "texture": SubResource("shield_bash3")},
+{"duration": 1.0, "texture": SubResource("shield_bash3")},
+{"duration": 1.0, "texture": SubResource("shield_bash2")},
+{"duration": 1.0, "texture": SubResource("idle5")}
+], "loop": false, "name": &"shield_wall", "speed": 17.0},
+{
 "frames": [{
 "duration": 1.0,
 "texture": SubResource("attack0")

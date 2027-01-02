@@ -156,6 +156,19 @@ region = Rect2(1050, 750, 150, 150)
 
 [resource]
 animations = [{"frames": [
+{"duration": 1.0, "texture": SubResource("taunt6")},
+{"duration": 1.0, "texture": SubResource("taunt5")},
+{"duration": 1.0, "texture": SubResource("taunt4")},
+{"duration": 1.0, "texture": SubResource("taunt3")},
+{"duration": 1.0, "texture": SubResource("taunt2")}
+], "loop": false, "name": &"brace", "speed": 16.0},
+{"frames": [
+{"duration": 1.0, "texture": SubResource("taunt2")},
+{"duration": 1.0, "texture": SubResource("taunt2")},
+{"duration": 1.0, "texture": SubResource("taunt3")},
+{"duration": 1.0, "texture": SubResource("taunt3")}
+], "loop": true, "name": &"braced", "speed": 5.0},
+{"frames": [
 {"duration": 1.0, "texture": SubResource("idle0")},
 {"duration": 1.0, "texture": SubResource("idle1")},
 {"duration": 1.0, "texture": SubResource("idle2")},

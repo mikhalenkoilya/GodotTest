@@ -156,6 +156,17 @@ region = Rect2(1050, 750, 150, 150)
 
 [resource]
 animations = [{"frames": [
+{"duration": 1.0, "texture": SubResource("idle5")},
+{"duration": 1.0, "texture": SubResource("hook1")},
+{"duration": 1.0, "texture": SubResource("hook2")},
+{"duration": 1.0, "texture": SubResource("hook3")},
+{"duration": 1.0, "texture": SubResource("hook4")},
+{"duration": 1.0, "texture": SubResource("hook4")},
+{"duration": 1.0, "texture": SubResource("hook6")},
+{"duration": 1.0, "texture": SubResource("hook1")},
+{"duration": 1.0, "texture": SubResource("idle0")}
+], "loop": false, "name": &"allied_rescue", "speed": 18.0},
+{"frames": [
 {"duration": 1.0, "texture": SubResource("idle0")},
 {"duration": 1.0, "texture": SubResource("idle1")},
 {"duration": 1.0, "texture": SubResource("idle2")},

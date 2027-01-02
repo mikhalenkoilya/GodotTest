@@ -211,6 +211,8 @@ func refresh() -> void:
 	_bonus_armor.anchor_left = float(base) / armor_max
 
 	var lines := PackedStringArray()
+	if _unit.stance_skill:
+		lines.append("Sword · %d ATK" % _unit.attack_damage())
 	if _unit.class_data and _unit.class_data.trained:
 		var role := _unit.class_data.display_name
 		lines.append(ClassData.TRAINING[role][0])

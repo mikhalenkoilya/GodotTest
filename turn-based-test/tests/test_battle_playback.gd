@@ -58,6 +58,60 @@ func test_gladiator_clips_and_skill_animations():
 			assert_gt(frames.get_animation_speed(clip), 0.0, label)
 			assert_gt(frames.get_frame_count(clip), 0, label)
 
+func test_special_clips_have_frames_and_correct_loop_modes():
+	var specials := {
+		"Murmillo": ["shield_wall"], "Scissor": ["parry", "riposte"],
+		"Secutor": ["pursuit"], "Retiarius": ["evade"], "Velites": ["retreat"],
+		"Dimachaerus": ["leap"], "Provocator": ["brace", "braced"],
+		"Sagittarius": ["overwatch_ready", "incendiary_arrow"],
+		"Laquearius": ["allied_rescue"], "Thraex": ["execution"],
+	}
+	for role in specials:
+		var data: ClassData = load("res://data/classes/%s.tres" % role)
+		for clip in specials[role]:
+			var frames := data.sprite_frames
+			assert_true(frames.has_animation(clip), clip)
+			assert_gt(frames.get_frame_count(clip), 1, clip)
+			assert_eq(frames.get_animation_loop(clip), clip in ["braced", "overwatch_ready"], clip)
+			for i in frames.get_frame_count(clip):
+				assert_not_null(frames.get_frame_texture(clip, i), clip)
+
+func test_watching_and_braced_poses_clear_on_sync():
+	for role in ["Sagittarius", "Provocator"]:
+		var fighter: Actor = load("res://scenes/actor_player.tscn").instantiate()
+		fighter.class_data = load("res://data/classes/%s.tres" % role)
+		fighter.show_bars = false
+		add_child_autofree(fighter)
+		var actors: Dictionary[int, Actor] = {1: fighter}
+		var state := BattleState.new()
+		state.units[1] = fighter.display_state.clone()
+		var skill := fighter.class_data.skills[0]
+		if role == "Sagittarius":
+			state.overwatch_watchers.append(BattleState.OverwatchState.new(1, skill, skill.effects[0]))
+		else:
+			state.units[1].braced = true
+		BattlePlayback.sync(tm.tile_map, actors, state)
+		assert_eq(fighter.sprite.animation, &"overwatch_ready" if role == "Sagittarius" else &"braced")
+		state.units[1].braced = false
+		state.overwatch_watchers.clear()
+		BattlePlayback.sync(tm.tile_map, actors, state)
+		assert_eq(fighter.sprite.animation, &"idle")
+
+func test_special_moves_restore_position_and_pose():
+	var fighter: Actor = load("res://scenes/actor_player.tscn").instantiate()
+	fighter.class_data = load("res://data/classes/Dimachaerus.tres")
+	fighter.show_bars = false
+	add_child_autofree(fighter)
+	var origin := fighter.sprite.position
+	for clip in [&"leap", &"knockback", &"pull", &"rescue_pull"]:
+		var dest := fighter.global_position + Vector2(32, 0)
+		await fighter.present_move(PackedVector2Array([dest]), clip, defender)
+		assert_eq(fighter.global_position, dest)
+		assert_eq(fighter.sprite.position, origin)
+		assert_eq(fighter.sprite.animation, &"idle")
+		assert_eq(fighter.effects.motion, &"")
+		assert_null(fighter.effects.target)
+
 func test_each_skill_plays_its_own_one_shot():
 	for file in DirAccess.get_files_at("res://data/skills"):
 		if not file.ends_with(".tres"):
@@ -126,6 +180,41 @@ func test_team_colors_are_local_to_each_gladiator():
 	fighters[0].is_friendly = true
 	assert_false(ally.flip_h)
 	assert_eq(enemy.material.get_shader_parameter("base_color"), Actor.ENEMY_PALETTE[1])
+
+func test_hoplomachus_swaps_atlases_for_attacks_and_skipped_playback():
+	var fighter: Actor = load("res://scenes/actor_player.tscn").instantiate()
+	var data: ClassData = load("res://data/classes/Hoplomachus.tres")
+	fighter.class_data = data
+	fighter.show_bars = false
+	add_child_autofree(fighter)
+	var actors: Dictionary[int, Actor] = {1: fighter, 2: defender}
+	var clips: Array[StringName] = []
+	fighter.sprite.animation_changed.connect(func():
+		if fighter.sprite.sprite_frames == data.sword_frames:
+			clips.append(fighter.sprite.animation))
+	var draw := BattleEvent.new(BattleEvent.Type.STANCE, 1)
+	draw.sword_drawn = true
+	var recover := BattleEvent.new(BattleEvent.Type.STANCE, 1)
+	var strike := BattleEvent.new(BattleEvent.Type.ATTACK, 1, 2)
+	await BattlePlayback.play(tm.tile_map, null, actors, [draw, strike])
+	assert_has(clips, &"draw_sword")
+	assert_has(clips, &"attack")
+	assert_eq(fighter.sprite.animation, &"idle")
+	assert_eq(fighter.sprite.material.get_shader_parameter("team_mask"), data.sword_team_mask)
+	for clip in [&"idle", &"walk", &"attack", &"hit", &"death", &"draw_sword", &"draw_spear"]:
+		assert_gt(data.sword_frames.get_frame_count(clip), 0)
+		assert_eq(data.sword_frames.get_animation_loop(clip), clip in [&"idle", &"walk"])
+	await BattlePlayback.play(tm.tile_map, null, actors, [recover])
+	assert_has(clips, &"draw_spear")
+	assert_eq(fighter.sprite.sprite_frames, data.sprite_frames)
+	assert_eq(fighter.sprite.material.get_shader_parameter("team_mask"), data.team_mask)
+	var state := BattleState.new()
+	state.units[1] = fighter.display_state.clone()
+	state.units[1].stance_skill = data.skills[0]
+	actors.erase(2)
+	BattlePlayback.sync(tm.tile_map, actors, state)
+	assert_eq(fighter.sprite.sprite_frames, data.sword_frames)
+	assert_eq(fighter.sprite.animation, &"idle")
 
 func test_murmillo_shield_bash_uses_its_own_clip_and_recovers():
 	var fighter: Actor = load("res://scenes/actor_player.tscn").instantiate()

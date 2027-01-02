@@ -156,6 +156,16 @@ region = Rect2(1050, 750, 150, 150)
 
 [resource]
 animations = [{"frames": [
+{"duration": 1.0, "texture": SubResource("idle5")},
+{"duration": 1.0, "texture": SubResource("flurry0")},
+{"duration": 1.0, "texture": SubResource("flurry1")},
+{"duration": 1.0, "texture": SubResource("walk1")},
+{"duration": 1.0, "texture": SubResource("walk5")},
+{"duration": 1.0, "texture": SubResource("flurry1")},
+{"duration": 1.0, "texture": SubResource("flurry0")},
+{"duration": 1.0, "texture": SubResource("idle5")}
+], "loop": false, "name": &"leap", "speed": 22.0},
+{"frames": [
 {"duration": 1.0, "texture": SubResource("idle0")},
 {"duration": 1.0, "texture": SubResource("idle1")},
 {"duration": 1.0, "texture": SubResource("idle2")},

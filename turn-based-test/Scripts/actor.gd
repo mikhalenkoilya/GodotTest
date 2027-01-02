@@ -29,6 +29,9 @@ var battle_id: int:
 @export var show_bars: bool = true          # HP + Armor bars under the unit
 
 @onready var sprite: AnimatedSprite2D = get_node_or_null("AnimatedSprite2D")
+const CombatEffects = preload("res://Scripts/battle/combat_effects.gd")
+var effects: CombatEffects
+var _rest_clip: StringName = &"idle"
 
 # View properties backed by the detached display state.
 var current_health: int:
@@ -115,6 +118,10 @@ func _ready() -> void:
 	_update_visuals()
 	if sprite and not sprite.is_playing():
 		sprite.play("idle")
+	if sprite:
+		effects = CombatEffects.new()
+		add_child(effects)
+		effects.bind(sprite)
 
 	if show_bars and not has_node("UnitBars"):
 		var bars := UnitBars.new()
@@ -123,6 +130,44 @@ func _ready() -> void:
 
 func can_use_skill(skill: SkillData) -> bool:
 	return display_state.can_use_skill(skill)
+
+func sync_effects(watching: bool) -> void:
+	if not sprite or is_dead:
+		return
+	effects.sync_status(display_state)
+	_rest_clip = &"idle"
+	if watching and sprite.sprite_frames.has_animation(&"overwatch_ready"):
+		_rest_clip = &"overwatch_ready"
+	elif display_state.braced and sprite.sprite_frames.has_animation(&"braced"):
+		_rest_clip = &"braced"
+	if sprite.animation != _rest_clip:
+		sprite.play(_rest_clip)
+
+func present_reaction(clip: StringName) -> void:
+	if is_dead or not sprite:
+		return
+	await _play_once(clip)
+	if clip == &"brace" and sprite.sprite_frames.has_animation(&"braced"):
+		_rest_clip = &"braced"
+	sprite.play(_rest_clip)
+
+func sync_stance(sword_drawn: bool) -> void:
+	if not sprite or not class_data or not class_data.sword_frames:
+		return
+	var frames := class_data.sword_frames if sword_drawn else class_data.sprite_frames
+	if sprite.sprite_frames != frames:
+		sprite.sprite_frames = frames
+		_update_visuals()
+		sprite.play(&"idle")
+
+func present_stance(sword_drawn: bool) -> void:
+	if not sprite or not class_data or not class_data.sword_frames or is_dead:
+		return
+	# Both transition clips are on the sword atlas, with their own team mask.
+	sync_stance(true)
+	await _play_once(&"draw_sword" if sword_drawn else &"draw_spear")
+	sync_stance(sword_drawn)
+	sprite.play(&"idle")
 
 # A missing or looping clip must never hold the battle waiting for animation_finished.
 func _play_once(clip: StringName) -> void:
@@ -150,7 +195,9 @@ func perform_attack(target: Node2D = null, clip: StringName = &"attack") -> void
 			global_position += direction * 16.0
 			offset_applied = true
 
+	effects.target = target
 	await _play_once(clip)
+	effects.target = null
 
 	if offset_applied:
 		var tween = create_tween()
@@ -158,13 +205,15 @@ func perform_attack(target: Node2D = null, clip: StringName = &"attack") -> void
 		await tween.finished
 
 	if not is_dead and sprite:
-		sprite.play("idle")
+		sprite.play(_rest_clip)
 
 func present_death() -> void:
 	await _play_once("death")
 	rest_on_ground()
 
 func rest_on_ground() -> void:
+	if effects:
+		effects.hide()
 	z_index = 0
 	collision_layer = 0
 	collision_mask = 0
@@ -182,18 +231,23 @@ func rest_on_ground() -> void:
 	sprite.animation = &"death"
 	sprite.frame = last_frame
 
-func present_hit(absorbed: int, hp_damage: int, bypass: int) -> void:
+func present_hit(absorbed: int, hp_damage: int, bypass: int, clip: StringName = &"hit") -> void:
 	if absorbed > 0:
 		DamagePopup.spawn_armor(get_tree(), global_position, absorbed)
 	if hp_damage > 0:
 		DamagePopup.spawn_hp(get_tree(), global_position, hp_damage)
 	if bypass > 0:
 		DamagePopup.spawn_bypass(get_tree(), global_position, bypass)
-	await _play_once("hit")
+	await _play_once(clip)
 	if sprite and current_health > 0 and not is_dead:
-		sprite.play("idle")
+		sprite.play(_rest_clip)
 
-func present_move(points: PackedVector2Array) -> void:
+func present_move(points: PackedVector2Array, motion: StringName = &"", hook_source: Node2D = null) -> void:
+	if motion != &"" and sprite:
+		effects.target = hook_source
+		await _special_move(points[-1], motion)
+		effects.target = null
+		return
 	if sprite: sprite.play("walk")
 	var tween = create_tween()
 	if points.size() == 1:
@@ -202,7 +256,53 @@ func present_move(points: PackedVector2Array) -> void:
 		tween.tween_property(self, "global_position", point, 0.3 / points.size())
 	await tween.finished
 	if not is_dead and sprite:
-		sprite.play("idle")
+		sprite.play(_rest_clip)
+
+func _special_move(destination: Vector2, motion: StringName) -> void:
+	var start := global_position
+	var origin := sprite.position
+	var duration := 0.32
+	var lift := 0.0
+	match motion:
+		&"leap":
+			duration = 0.4
+			lift = 24.0
+		&"evade", &"retreat":
+			lift = 9.0
+		&"pursuit":
+			duration = 0.23
+			lift = 3.0
+		&"knockback":
+			duration = 0.26
+			lift = 7.0
+	effects.direction = start.direction_to(destination)
+	effects.motion = motion
+	var clip := motion if sprite.sprite_frames.has_animation(motion) else &"hit"
+	sprite.play(clip)
+	if clip == &"hit":
+		sprite.pause()
+	var tween := create_tween()
+	tween.tween_method(func(t: float):
+		var travel := smoothstep(0.0, 1.0, t)
+		if motion == &"knockback":
+			travel = 1.0 - (1.0 - t) * (1.0 - t)
+		elif motion in [&"pull", &"rescue_pull"]:
+			travel = t * t
+		global_position = start.lerp(destination, travel)
+		sprite.position = origin + Vector2.UP * roundf(4.0 * lift * t * (1.0 - t))
+		if clip == &"hit":
+			# Play the whole recoil within the displacement, even on a short pull.
+			var count := sprite.sprite_frames.get_frame_count(clip)
+			sprite.frame = mini(count - 1, floori(t * count))
+		effects.progress = t
+		effects.queue_redraw()
+	, 0.0, 1.0, duration)
+	await tween.finished
+	global_position = destination
+	sprite.position = origin
+	effects.motion = &""
+	effects.queue_redraw()
+	sprite.play(_rest_clip)
 
 func _update_visuals() -> void:
 	if not sprite:
@@ -213,7 +313,8 @@ func _update_visuals() -> void:
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var material := ShaderMaterial.new()
 	material.shader = TEAM_SHADER
-	material.set_shader_parameter("team_mask", class_data.team_mask)
+	var sword := class_data.sword_frames != null and sprite.sprite_frames == class_data.sword_frames
+	material.set_shader_parameter("team_mask", class_data.sword_team_mask if sword else class_data.team_mask)
 	var palette := FRIENDLY_PALETTE if is_friendly else ENEMY_PALETTE
 	material.set_shader_parameter("shadow_color", palette[0])
 	material.set_shader_parameter("base_color", palette[1])

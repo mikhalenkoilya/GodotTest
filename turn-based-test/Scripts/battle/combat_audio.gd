@@ -11,6 +11,8 @@ const SKILLS = {
 	&"flurry": preload("res://audio/combat/flurry.wav"),
 	&"hamstring": preload("res://audio/combat/hamstring.wav"),
 	&"hook": preload("res://audio/combat/hook.wav"),
+	&"allied_rescue": preload("res://audio/combat/hook.wav"),
+	&"execution": preload("res://audio/combat/sica_cut.wav"),
 	&"ironclad_advance": preload("res://audio/combat/ironclad_advance.wav"),
 	&"net": preload("res://audio/combat/net.wav"),
 	&"overwatch": preload("res://audio/combat/overwatch.wav"),

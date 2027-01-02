@@ -156,6 +156,18 @@ region = Rect2(1050, 750, 150, 150)
 
 [resource]
 animations = [{"frames": [
+{"duration": 1.0, "texture": SubResource("idle5")},
+{"duration": 1.0, "texture": SubResource("sica_cut1")},
+{"duration": 1.0, "texture": SubResource("sica_cut2")},
+{"duration": 1.0, "texture": SubResource("sica_cut2")},
+{"duration": 1.0, "texture": SubResource("sica_cut3")},
+{"duration": 1.0, "texture": SubResource("attack2")},
+{"duration": 1.0, "texture": SubResource("sica_cut4")},
+{"duration": 1.0, "texture": SubResource("sica_cut5")},
+{"duration": 1.0, "texture": SubResource("attack3")},
+{"duration": 1.0, "texture": SubResource("idle0")}
+], "loop": false, "name": &"execution", "speed": 19.0},
+{"frames": [
 {"duration": 1.0, "texture": SubResource("idle0")},
 {"duration": 1.0, "texture": SubResource("idle1")},
 {"duration": 1.0, "texture": SubResource("idle2")},

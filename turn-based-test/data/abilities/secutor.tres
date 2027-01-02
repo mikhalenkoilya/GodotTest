@@ -156,6 +156,14 @@ region = Rect2(1050, 750, 150, 150)
 
 [resource]
 animations = [{"frames": [
+{"duration": 1.0, "texture": SubResource("hamstring0")},
+{"duration": 1.0, "texture": SubResource("walk0")},
+{"duration": 1.0, "texture": SubResource("walk1")},
+{"duration": 1.0, "texture": SubResource("walk3")},
+{"duration": 1.0, "texture": SubResource("walk5")},
+{"duration": 1.0, "texture": SubResource("hamstring3")}
+], "loop": false, "name": &"pursuit", "speed": 25.0},
+{"frames": [
 {"duration": 1.0, "texture": SubResource("idle0")},
 {"duration": 1.0, "texture": SubResource("idle1")},
 {"duration": 1.0, "texture": SubResource("idle2")},

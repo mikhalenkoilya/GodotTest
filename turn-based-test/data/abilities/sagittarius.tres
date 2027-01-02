@@ -156,6 +156,23 @@ region = Rect2(1050, 750, 150, 150)
 
 [resource]
 animations = [{"frames": [
+{"duration": 1.0, "texture": SubResource("overwatch3")},
+{"duration": 1.0, "texture": SubResource("overwatch4")},
+{"duration": 1.0, "texture": SubResource("overwatch5")},
+{"duration": 1.0, "texture": SubResource("overwatch4")}
+], "loop": true, "name": &"overwatch_ready", "speed": 5.0},
+{"frames": [
+{"duration": 1.0, "texture": SubResource("idle5")},
+{"duration": 1.0, "texture": SubResource("attack0")},
+{"duration": 1.0, "texture": SubResource("attack1")},
+{"duration": 1.0, "texture": SubResource("attack1")},
+{"duration": 1.0, "texture": SubResource("attack2")},
+{"duration": 1.0, "texture": SubResource("attack3")},
+{"duration": 1.0, "texture": SubResource("attack3")},
+{"duration": 1.0, "texture": SubResource("attack3")},
+{"duration": 1.0, "texture": SubResource("idle0")}
+], "loop": false, "name": &"incendiary_arrow", "speed": 17.0},
+{"frames": [
 {"duration": 1.0, "texture": SubResource("idle0")},
 {"duration": 1.0, "texture": SubResource("idle1")},
 {"duration": 1.0, "texture": SubResource("idle2")},

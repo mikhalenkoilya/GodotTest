@@ -136,7 +136,7 @@ func _position_key(state: BattleState) -> Array:
 			u.reaction_used, u.braced, u.remaining_counter_attacks, u.taunt_source_id,
 			u.is_stunned, u.is_rooted, u.is_disarmed, u.temp_armor, u.damage_reduction,
 			u.temp_attack_bonus, u.attack_bonus_turns_remaining, u.pattern_override,
-			u.override_turns_remaining, u.cooldowns.duplicate(), u.skills_used_this_turn.duplicate(),
+			u.override_turns_remaining, u.stance_skill, u.cooldowns.duplicate(), u.skills_used_this_turn.duplicate(),
 			u.statuses.size(), u.modifiers.size()])
 		for status in u.statuses:
 			key.append_array([status.status_name, status.type, status.duration])

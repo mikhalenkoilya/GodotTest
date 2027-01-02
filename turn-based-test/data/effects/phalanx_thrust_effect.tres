@@ -5,7 +5,7 @@
 
 [resource]
 script = ExtResource("1_script")
-description = "Deals 1.2x ATK physical damage to all enemies in a 2-tile straight line, then switches the basic attack shape to Square 1 and grants +2 ATK for 2 turns (starting on the caster's next turn)."
+description = "Deals 1.2x ATK physical damage in a 2-tile line, then grants Square 1 reach and +2 ATK for this turn and the next. Cooldown begins on return to Cross 2."
 damage_multiplier = 1.2
 armor_bypass_percent = 0.0
 stance_pattern = ExtResource("2_stance")

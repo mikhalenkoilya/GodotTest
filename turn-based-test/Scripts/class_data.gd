@@ -13,7 +13,7 @@ const TRAINING := {
 	"Velites": ["Hit & Run", "After Pinning Javelin, step one tile in any direction or skip."],
 	"Provocator": ["Braced Stance", "Taunt reduces incoming HP damage by 30% until your next turn."],
 	"Dimachaerus": ["Acrobatic Assault", "Flurry leaps up to two tiles in a straight line. Landing must be clear."],
-	"Hoplomachus": ["Spear Wall", "Once per round, strike a moving enemy in reach for 0.5× ATK."],
+	"Hoplomachus": ["Spear Wall", "Once per round, strike an enemy entering or stopping in reach for 0.5× ATK. Uses Cross 2 with the spear and Square 1 with the sword."],
 	"Scissor": ["Hard Parry", "Once per round, block 5 melee damage and counter for 0.5× ATK."],
 	"Retiarius": ["Evasive Maneuver", "Dodge one melee hit per round and retreat one tile if possible."],
 	"Murmillo": ["Shield Wall", "Intercept one hit per round for an orthogonally adjacent ally."],
@@ -45,6 +45,8 @@ enum TacticalRole { FRONTLINE, BACKLINE }
 @export var sprite_frames: SpriteFrames
 ## Same layout as the sprite atlas. Black leaves the source pixel unchanged.
 @export var team_mask: Texture2D
+@export var sword_frames: SpriteFrames
+@export var sword_team_mask: Texture2D
 
 @export var skills: Array[SkillData] = []
 

@@ -45,6 +45,8 @@ var armor_base: int
 var is_dead: bool
 var remaining_counter_attacks: int
 var cooldowns: Dictionary
+## While the sword is drawn, the thrust is locked but its cooldown hasn't begun.
+var stance_skill: SkillData
 var skills_used_this_turn: Array[String]
 var statuses: Array[StatusEffect]
 var taunt_source_id: int
@@ -65,7 +67,7 @@ var max_armor: int:
 	get: return class_data.max_armor if class_data else 0
 
 func can_use_skill(skill: SkillData) -> bool:
-	return (skill != null and not is_dead and not is_stunned and not taunt_source_id
+	return (skill != null and skill != stance_skill and not is_dead and not is_stunned and not taunt_source_id
 		and not (is_disarmed and skill.blocked_by_disarm) and cooldowns.get(skill.display_name, 0) <= 0)
 
 func attack_damage() -> int:
@@ -138,6 +140,7 @@ func copy_into(copy: UnitState) -> void:
 	copy.temp_attack_bonus = temp_attack_bonus
 	copy.attack_bonus_turns_remaining = attack_bonus_turns_remaining
 	copy.pattern_override = pattern_override
+	copy.stance_skill = stance_skill
 	copy.override_turns_remaining = override_turns_remaining
 	copy.copy_effects(cooldowns, skills_used_this_turn, statuses, modifiers)
 

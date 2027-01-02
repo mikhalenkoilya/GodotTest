@@ -294,6 +294,8 @@ func _tags(skill: SkillData, is_basic: bool) -> Array:
 
 func _range_text(skill: SkillData, is_basic: bool) -> String:
 	if is_basic:
+		if _unit and _unit.class_data and _unit.class_data.display_name == "Hoplomachus":
+			return "Range: Square 1" if _unit.stance_skill else "Range: Cross 2"
 		var r := _basic_range()
 		return "Range: " + ("Adjacent" if r <= 1 else str(r))
 	if _is_move_style(skill):

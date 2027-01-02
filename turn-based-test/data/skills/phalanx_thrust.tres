@@ -8,7 +8,7 @@
 script = ExtResource("1_data")
 display_name = "Phalanx Thrust"
 animation = &"phalanx_thrust"
-description = "Pierces enemies in a 2-tile straight line, dealing 1.2x ATK (16) physical damage to all targets hit. Starting on the Hoplomachus's next turn, their basic attack range changes to Square 1 (1-tile range, including diagonals) and gains +2 ATK (15 total) for 2 turns."
+description = "Pierces enemies in a 2-tile straight line for 1.2x ATK (16) physical damage each. Immediately draw your sword for 2 turns, counting this turn. Gain +2 ATK (15 total) and strike adjacent tiles, including diagonals, with basic attacks and Spear Wall. The 2-turn cooldown starts when you switch back to the spear."
 cast_range = 2
 min_range = 1
 attack_pattern = ExtResource("2_shape")

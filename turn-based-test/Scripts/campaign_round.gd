@@ -16,6 +16,8 @@ static func _simulation_class(role: String) -> ClassData:
 		base.sprite_texture = null
 		base.sprite_frames = null
 		base.team_mask = null
+		base.sword_frames = null
+		base.sword_team_mask = null
 		base.selection_art = null
 		_classes[role] = base
 	return _classes[role]

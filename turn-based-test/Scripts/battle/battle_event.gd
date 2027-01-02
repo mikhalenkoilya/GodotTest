@@ -6,8 +6,10 @@ var armor_after: int
 var statuses_after: Array[StatusEffect]
 enum Type {
 	ATTACK, SKILL, MOVEMENT_STARTED, MOVED, MOVEMENT_CANCELLED, OVERWATCH,
-	DAMAGE, STATUS, BUFF, DEATH, TURN_ENDED, TURN_STARTED, GAME_OVER
+	DAMAGE, STATUS, BUFF, DEATH, TURN_ENDED, TURN_STARTED, GAME_OVER, STANCE
 }
+
+var sword_drawn := false
 
 var type: Type
 var actor_id: int
@@ -19,9 +21,10 @@ var absorbed: int
 var hp_damage: int
 var bypass: int
 
-func _init(kind: Type, actor: int, target := 0, destination := Vector2i.ZERO, label := "") -> void:
+func _init(kind: Type, actor: int, target := 0, destination := Vector2i.ZERO, label := "", clip: StringName = &"") -> void:
 	type = kind
 	actor_id = actor
 	target_id = target
 	cell = destination
 	name = label
+	animation = clip

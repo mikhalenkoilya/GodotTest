@@ -158,6 +158,47 @@ func test_phalanx_pierces_and_grants_stance():
 	assert_eq(a.attack_damage(), 12)
 	assert_true(BattleGrid.covers(a, Vector2i.ONE))
 
+func test_hoplomachus_switches_before_reactions_and_defers_cooldown():
+	a.class_data = load("res://data/classes/Hoplomachus.tres").with_training()
+	b.class_data.initiative = 1
+	b.armor = 25
+	b.cell = Vector2i.RIGHT * 2
+	var thrust := a.class_data.skills[0]
+	assert_true(BattleGrid.covers(a, b.cell))
+	assert_false(BattleGrid.covers(a, Vector2i.ONE))
+	var events := BattleRules.apply(state, BattleAction.cast(1, thrust, 2))
+	assert_eq(b.armor, 9)
+	assert_true(_types(events).find(T.STANCE) > _types(events).find(T.DAMAGE))
+	assert_eq(a.attack_damage(), 15)
+	assert_false(BattleGrid.covers(a, b.cell))
+	assert_true(BattleGrid.covers(a, Vector2i.ONE))
+	assert_false(a.clone().can_use_skill(thrust))
+	assert_true(a.cooldowns.is_empty())
+	BattleRules.apply(state, BattleAction.move(2, Vector2i.ONE))
+	assert_true(a.reaction_used)
+	assert_eq(b.armor, 2)
+	BattleRules.apply(state, BattleAction.end_turn(2))
+	assert_false(a.reaction_used)
+	assert_false(a.can_use_skill(thrust))
+	assert_true(a.cooldowns.is_empty())
+	BattleRules.apply(state, BattleAction.attack(1, 2))
+	assert_eq(b.health, 17)
+	BattleRules.apply(state, BattleAction.move(2, Vector2i.DOWN))
+	assert_eq(b.health, 10)
+	assert_true(a.cooldowns.is_empty())
+	events = BattleRules.apply(state, BattleAction.end_turn(2))
+	assert_eq(events[-2].type, T.STANCE)
+	assert_false(events[-2].sword_drawn)
+	assert_eq(a.attack_damage(), 13)
+	assert_true(BattleGrid.covers(a, Vector2i.RIGHT * 2))
+	assert_false(BattleGrid.covers(a, Vector2i.ONE))
+	for remaining in [2, 1]:
+		assert_eq(a.cooldowns.get(thrust.display_name), remaining)
+		assert_false(a.can_use_skill(thrust))
+		BattleRules.apply(state, BattleAction.end_turn(1))
+		BattleRules.apply(state, BattleAction.end_turn(2))
+	assert_true(a.can_use_skill(thrust))
+
 func test_taunt_disallows_other_targets_and_expires():
 	var ally := _unit(3, true, Vector2i.ONE)
 	BattleRules.apply(state, BattleAction.cast(1, _skill("taunt"), 2))

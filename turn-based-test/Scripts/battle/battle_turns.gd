@@ -126,6 +126,13 @@ static func begin(state: BattleState, events: Array[BattleEvent], silent := fals
 	actor.override_turns_remaining = maxi(0, actor.override_turns_remaining - 1)
 	if actor.override_turns_remaining == 0:
 		actor.pattern_override = null
+		if actor.stance_skill:
+			var skill := actor.stance_skill
+			actor.stance_skill = null
+			if skill.cooldown > 0:
+				actor.cooldowns[skill.display_name] = skill.cooldown
+			if not silent:
+				events.append(BattleEvent.new(BattleEvent.Type.STANCE, actor.id))
 	actor.attack_bonus_turns_remaining = maxi(0, actor.attack_bonus_turns_remaining - 1)
 	if actor.attack_bonus_turns_remaining == 0:
 		actor.temp_attack_bonus = 0

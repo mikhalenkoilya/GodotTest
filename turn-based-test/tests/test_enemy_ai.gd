@@ -286,11 +286,12 @@ func test_ai_phalanx_hits_players_not_allies():
 	assert_eq(plan.skill.display_name, "Phalanx Thrust")
 
 	assert_true(await tm._submit(BattleAction.cast(enemy.battle_id, plan.skill, player.battle_id)))
-	assert_eq(player.current_armor, 5, "Player in the line takes 15 damage")
+	assert_eq(player.current_armor, 4, "Player in the line takes 16 damage")
 	assert_eq(ally.current_armor, 20, "AI ally in the line must NOT be hit")
 	assert_eq(ally.current_health, 30)
 	assert_eq(enemy.temp_attack_bonus, 2, "Stance buff applied")
-	assert_eq(enemy.current_cooldowns["Phalanx Thrust"], 2)
+	assert_false(enemy.current_cooldowns.has("Phalanx Thrust"))
+	assert_false(enemy.can_use_skill(plan.skill))
 
 # ==============================================================================
 # Taunt: forced engagement, basic attack only

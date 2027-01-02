@@ -157,6 +157,21 @@ region = Rect2(1050, 750, 150, 150)
 [resource]
 animations = [{"frames": [
 {"duration": 1.0, "texture": SubResource("idle0")},
+{"duration": 1.0, "texture": SubResource("disarm1")},
+{"duration": 1.0, "texture": SubResource("disarm2")},
+{"duration": 1.0, "texture": SubResource("disarm2")},
+{"duration": 1.0, "texture": SubResource("disarm1")}
+], "loop": false, "name": &"parry", "speed": 20.0},
+{"frames": [
+{"duration": 1.0, "texture": SubResource("disarm2")},
+{"duration": 1.0, "texture": SubResource("disarm3")},
+{"duration": 1.0, "texture": SubResource("attack2")},
+{"duration": 1.0, "texture": SubResource("attack3")},
+{"duration": 1.0, "texture": SubResource("disarm6")},
+{"duration": 1.0, "texture": SubResource("idle0")}
+], "loop": false, "name": &"riposte", "speed": 22.0},
+{"frames": [
+{"duration": 1.0, "texture": SubResource("idle0")},
 {"duration": 1.0, "texture": SubResource("idle1")},
 {"duration": 1.0, "texture": SubResource("idle2")},
 {"duration": 1.0, "texture": SubResource("idle3")},
