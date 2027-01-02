@@ -5,6 +5,7 @@ extends Control
 
 func _ready() -> void:
 	Campaign.fighting = false
+	Campaign.choosing_lanista = false
 	$MainMenuContainer/NewCampaign.pressed.connect(_request_new_campaign)
 	$ReplaceCampaign.confirmed.connect(_start_new_campaign)
 	$MainMenuContainer/Continue.disabled = Campaign.data.is_empty() and not Campaign.save_error
@@ -25,7 +26,7 @@ func _request_new_campaign() -> void:
 		_start_new_campaign()
 
 func _start_new_campaign() -> void:
-	Campaign.new_run()
+	Campaign.request_new_run()
 	get_tree().change_scene_to_file(Campaign.HUB)
 
 func _continue_campaign() -> void:

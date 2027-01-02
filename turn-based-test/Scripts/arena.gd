@@ -64,6 +64,11 @@ const LARGE := {
 	"Central Monument": [Vector2i(4, 4), Vector2i(4, 5)],
 }
 
+static func campaign_spawn(size: int, friendly: bool, slot: int) -> Vector2i:
+	if size == 4:
+		return Vector2i(0 if friendly else 9, 2 * slot + (1 if friendly else 2))
+	return Vector2i(0, [2, 3, 5][slot]) if friendly else Vector2i(7, [2, 4, 5][slot])
+
 static func obstacle_cells(layout: String) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	var large := LARGE.has(layout)

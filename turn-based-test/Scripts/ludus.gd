@@ -5,6 +5,7 @@ const IVORY := Color("f6ead4")
 const MUTED := Color("c2b9ae")
 const RISK := Color("ff9479")
 const JADE := Color("9eddbb")
+const Lanistas = preload("res://Scripts/lanistas.gd")
 var market := false
 var training := false
 var scroll_y := 0
@@ -15,10 +16,12 @@ var squad_buttons: Dictionary[int, Button] = {}
 var squad_label: Label
 var risk_label: Label
 var deploy_button: Button
+var roster_button: Button
+var opponent_window: Window
 
 func _ready() -> void:
-	if Campaign.data.is_empty() and not Campaign.save_error:
-		Campaign.new_run()
+	if Campaign.data.is_empty() and not Campaign.save_error and not Campaign.choosing_lanista:
+		Campaign.request_new_run()
 	var bg := TextureRect.new()
 	bg.texture = preload("res://ART/BG.jpg")
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -28,7 +31,7 @@ func _ready() -> void:
 	add_child(bg)
 	refresh()
 
-func panel(rect: Rect2) -> VBoxContainer:
+func panel(rect: Rect2, parent: Node = null) -> VBoxContainer:
 	var panel_node := PanelContainer.new()
 	panel_node.position = rect.position
 	panel_node.size = rect.size
@@ -38,7 +41,8 @@ func panel(rect: Rect2) -> VBoxContainer:
 	style.set_border_width_all(1)
 	style.set_content_margin_all(18)
 	panel_node.add_theme_stylebox_override("panel", style)
-	$Page.add_child(panel_node)
+	var host := parent if parent else $Page
+	host.add_child(panel_node)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	panel_node.add_child(box)
@@ -96,13 +100,49 @@ func confirm_action(message: String, action: Callable) -> void:
 	add_child(dialog)
 	dialog.popup_centered()
 
+func choose_lanista() -> void:
+	var header := row(panel(Rect2(36, 26, 1208, 92)))
+	var heading := VBoxContainer.new()
+	heading.size_flags_horizontal = SIZE_EXPAND_FILL
+	header.add_child(heading)
+	label(heading, "Choose your lanista", 25, GOLD)
+	label(heading, "Your school starts with four gladiators, including two specialists from your weight group.", 16)
+	button(header, "Main menu", func(): get_tree().change_scene_to_file("res://scenes/main_menu.tscn"))
+	for i in Lanistas.SCHOOLS.size():
+		var school: Dictionary = Lanistas.SCHOOLS[i]
+		var box := panel(Rect2(36 + (i % 3) * 408, 134 + int(i / 3) * 366, 392, 348))
+		box.add_theme_constant_override("separation", 6)
+		var top := row(box)
+		portrait(top, base_class(school.role), 140)
+		var bio := VBoxContainer.new()
+		bio.alignment = BoxContainer.ALIGNMENT_CENTER
+		top.add_child(bio)
+		label(bio, school.name, 24, GOLD)
+		label(bio, school.origin, 16)
+		label(bio, "Former " + school.role, 15, MUTED)
+		box.add_child(HSeparator.new())
+		label(box, Lanistas.describe(i), 17)
+		var roles: Array = Lanistas.GROUPS[school.group].filter(func(role): return role in Campaign.Rules.pool(Campaign.start_settings.starting_act))
+		var specialties := label(box, "  /  ".join(roles), 16, IVORY)
+		specialties.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		specialties.size_flags_vertical = SIZE_EXPAND_FILL
+		button(box, "Choose " + school.name, start_school.bind(i), false, true)
+
+func start_school(id: int) -> void:
+	Campaign.new_run(0, id)
+	scroll_y = 0
+	refresh()
+
 func refresh() -> void:
+	if opponent_window:
+		close_opponent_roster()
 	if is_instance_valid(roster_scroll):
 		scroll_y = roster_scroll.scroll_vertical
 	squad_buttons.clear()
 	squad_label = null
 	risk_label = null
 	deploy_button = null
+	roster_button = null
 	if has_node("Page"):
 		var old := $Page
 		remove_child(old)
@@ -112,6 +152,9 @@ func refresh() -> void:
 	add_child(page)
 	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	d = Campaign.data
+	if Campaign.choosing_lanista:
+		choose_lanista()
+		return
 	var bar := row(panel(Rect2(36, 30, 1208, 82)))
 	label(bar, "ACT III    /    Provincial Arenas" if Campaign.provincial() else "ACT II    /    Fighting Pits", 23, GOLD).size_flags_horizontal = SIZE_EXPAND_FILL
 	if not d.is_empty():
@@ -151,10 +194,20 @@ func retry_save() -> void:
 		refresh()
 
 func restart() -> void:
-	Campaign.new_run()
+	Campaign.request_new_run()
 	market = false
 	training = false
 	refresh()
+
+func show_report(box: VBoxContainer, height: int, size: int) -> void:
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.y = height
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	var report := label(scroll, d.report, size)
+	report.size_flags_horizontal = SIZE_EXPAND_FILL
+	report.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 func results() -> void:
 	if d.status == "complete" and not Campaign.provincial():
@@ -168,7 +221,7 @@ func results() -> void:
 	elif d.status == "lost":
 		title = "Game over"
 	label(box, title, 32, GOLD)
-	label(box, d.report, 17)
+	show_report(box, 260, 17)
 	if d.status == "active":
 		button(box, "Return to Ludus", func():
 			d.report = ""
@@ -182,7 +235,7 @@ func results() -> void:
 func invitation() -> void:
 	var box := panel(Rect2(260, 100, 760, 670))
 	label(box, "Act II complete   /   Provincial invitation", 27, GOLD)
-	label(box, d.report, 14)
+	show_report(box, 142, 14)
 	if d.roster.size() == Campaign.CAPACITY:
 		label(box, "Sell one contract to make room for your free gladiator.", 17, MUTED)
 		var scroll := ScrollContainer.new()
@@ -222,7 +275,8 @@ func attributes(unit: ClassData) -> String:
 func show_roster() -> void:
 	var box := panel(Rect2(36, 136, 676, 708))
 	var header := row(box)
-	label(header, "Ludus    %d / 24" % d.roster.size(), 24, GOLD).size_flags_horizontal = SIZE_EXPAND_FILL
+	var school: Dictionary = Lanistas.SCHOOLS[d.lanista]
+	label(header, "%s    •    %d / 24" % [school.name, d.roster.size()], 22, GOLD).size_flags_horizontal = SIZE_EXPAND_FILL
 	if Campaign.provincial():
 		button(header, "Battle preview" if training else "Training", func():
 			market = false
@@ -232,6 +286,7 @@ func show_roster() -> void:
 		training = false
 		market = not market
 		refresh())
+	label(box, Lanistas.describe(d.lanista), 16)
 	squad_label = label(box, "", 16, MUTED)
 	if Campaign.provincial():
 		label(box, "Infirmary    /    Treat an injury immediately for 40 Sestertii.", 15, JADE)
@@ -250,7 +305,7 @@ func show_roster() -> void:
 		var info := VBoxContainer.new()
 		info.size_flags_horizontal = SIZE_EXPAND_FILL
 		line.add_child(info)
-		label(info, g.title + "   /   " + g.role, 18)
+		label(info, g.title + "   /   " + g.role, 17)
 		label(info, "%d/15 XP   •   %s" % [g.xp, "Tier I" if g.trained else ("Training ready" if Campaign.provincial() and g.xp >= 6 else "Base")], 14, GOLD)
 		label(info, attributes(stats), 14, MUTED)
 		label(info, Campaign.INJURIES[g.injury], 15, RISK if g.injury else JADE)
@@ -290,7 +345,7 @@ func update_squad() -> void:
 		deploy_button.disabled = d.squad.size() != Campaign.team_size()
 	if risk_label:
 		var at_risk := not injured_squad().is_empty()
-		risk_label.text = "Injured fighters risk permanent death." if at_risk else "Select a full squad to deploy."
+		risk_label.text = "Injured fighters risk permanent death." if at_risk else "Enemy squad revealed on entry."
 		risk_label.add_theme_color_override("font_color", RISK if at_risk else MUTED)
 
 func change(action: Callable) -> void:
@@ -322,6 +377,7 @@ func show_market(box: VBoxContainer) -> void:
 	label(box, "Gladiator market", 24, GOLD)
 	var full: bool = d.roster.size() >= Campaign.CAPACITY
 	label(box, "Roster full. Sell a fighter to make room." if full else "Hire a gladiator at base level.", 17, MUTED)
+	label(box, Lanistas.describe(d.lanista), 16)
 	if Campaign.distinct().size() < Campaign.team_size():
 		label(box, "Hire missing classes to restore your squad.", 16, GOLD)
 	var scroll := ScrollContainer.new()
@@ -352,39 +408,103 @@ func preview(box: VBoxContainer) -> void:
 		label(box, "Next fight    /    3 vs 3", 24, GOLD)
 	label(box, d.venue + "    •    " + d.layout, 18)
 	var grid := GridContainer.new()
-	grid.columns = 10 if Campaign.provincial() else 8
+	var width := 10 if Campaign.provincial() else 8
+	grid.columns = width
 	grid.add_theme_constant_override("h_separation", 2)
 	grid.add_theme_constant_override("v_separation", 2)
 	grid.size_flags_horizontal = SIZE_SHRINK_CENTER
+	grid.size_flags_vertical = SIZE_EXPAND | SIZE_SHRINK_CENTER
 	box.add_child(grid)
 	var obstacles := Campaign.ARENA.obstacle_cells(d.layout)
-	var width := 10 if Campaign.provincial() else 8
 	for i in width * width:
 		var tile := ColorRect.new()
-		tile.custom_minimum_size = Vector2(14, 14) if Campaign.provincial() else Vector2(21, 21)
+		tile.custom_minimum_size = Vector2.ONE * (24 if Campaign.provincial() else 30)
 		tile.color = GOLD if Vector2i(i % width, i / width) in obstacles else Color("494341")
 		grid.add_child(tile)
 	label(box, "Gold tiles mark obstacles", 14, MUTED).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for role in d.enemies:
-		var stats := base_class(role)
-		var line := row(box)
-		portrait(line, stats, 48 if Campaign.provincial() else 60)
-		var info := VBoxContainer.new()
-		line.add_child(info)
-		if role in d.get("veterans", []):
-			var upgrade: Array = ClassData.TRAINING[role]
-			var title := label(info, role + "   •   " + upgrade[0], 16, GOLD)
-			title.mouse_filter = MOUSE_FILTER_STOP
-			title.tooltip_text = upgrade[1]
-		else:
-			label(info, role, 18)
-		label(info, attributes(stats), 15, MUTED)
+	show_opponent(box, Campaign.opponent())
 	label(box, "Victory  +%d    /    Defeat  +%d Sestertii" % [Campaign.reward_for(true), Campaign.reward_for(false)], 16, GOLD)
 	if Campaign.sine_missio():
 		label(box, "Every knockout means permanent death.", 16, RISK)
 	else:
 		risk_label = label(box, "", 16)
 	deploy_button = button(box, "Enter arena", deploy, false, true)
+
+func show_opponent(box: VBoxContainer, rival: Dictionary) -> void:
+	var school: Dictionary = Lanistas.SCHOOLS[rival.lanista]
+	box.add_child(HSeparator.new())
+	var heading := row(box)
+	label(heading, "%s   /   Former %s" % [school.name, school.role], 18, GOLD).size_flags_horizontal = SIZE_EXPAND_FILL
+	var losses: int = rival.battles - rival.get("act_start", 0) - rival.wins
+	label(heading, "%d W   %d L" % [rival.wins, losses], 15, MUTED)
+	label(box, Lanistas.describe(rival.lanista), 15)
+	roster_button = button(box, "View opponent roster (%d)" % rival.roster.size(), open_opponent_roster)
+	box.add_child(HSeparator.new())
+
+func open_opponent_roster() -> void:
+	if opponent_window:
+		return
+	var rival := Campaign.opponent()
+	var school: Dictionary = Lanistas.SCHOOLS[rival.lanista]
+	var dimensions := Vector2i(640, 154 + 76 * mini(7, rival.roster.size()))
+	opponent_window = Window.new()
+	opponent_window.name = "OpponentRoster"
+	opponent_window.title = "Opponent roster"
+	opponent_window.visible = false
+	opponent_window.transient = true
+	opponent_window.exclusive = true
+	opponent_window.borderless = true
+	opponent_window.unresizable = true
+	opponent_window.close_requested.connect(close_opponent_roster)
+	opponent_window.go_back_requested.connect(close_opponent_roster)
+	opponent_window.window_input.connect(func(event: InputEvent):
+		if event.is_action_pressed("ui_cancel"):
+			close_opponent_roster())
+	add_child(opponent_window)
+	var box := panel(Rect2(Vector2.ZERO, dimensions), opponent_window)
+	var header := row(box)
+	label(header, "%s    /    %d gladiators" % [school.name, rival.roster.size()], 23, GOLD).size_flags_horizontal = SIZE_EXPAND_FILL
+	var back := button(header, "Close", close_opponent_roster)
+	box.add_child(HSeparator.new())
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 10)
+	scroll.add_child(list)
+	# Roster order is independent of the hidden squad and its spawn order.
+	for g in rival.roster.values():
+		var line := row(list)
+		portrait(line, base_class(g.role), 64)
+		var info := VBoxContainer.new()
+		info.size_flags_horizontal = SIZE_EXPAND_FILL
+		info.add_theme_constant_override("separation", 0)
+		line.add_child(info)
+		info.alignment = BoxContainer.ALIGNMENT_CENTER
+		label(info, "%s   /   %s" % [g.title, g.role], 17)
+		var detail: String = Campaign.INJURIES[g.injury]
+		if g.trained:
+			detail += "   •   " + ClassData.TRAINING[g.role][0]
+		var status := label(info, detail, 15, RISK if g.injury else MUTED)
+		status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if g.trained:
+			status.mouse_filter = MOUSE_FILTER_STOP
+			status.tooltip_text = ClassData.TRAINING[g.role][1]
+	label(box, "Enemy squad revealed on entry.", 15, MUTED)
+	$Page.modulate = Color(0.35, 0.35, 0.35)
+	opponent_window.popup_centered(dimensions)
+	back.grab_focus()
+
+func close_opponent_roster() -> void:
+	if not opponent_window:
+		return
+	opponent_window.hide()
+	opponent_window.queue_free()
+	opponent_window = null
+	$Page.modulate = Color.WHITE
+	roster_button.grab_focus()
 
 func injured_squad() -> Array[String]:
 	var risk: Array[String] = []

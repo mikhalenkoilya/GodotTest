@@ -22,6 +22,7 @@ var arena_rect: Rect2
 var obstacle_sprites: Node2D
 var floor_image: TextureRect
 var campaign_ids := {}
+var rival_ids := {}
 
 func _ready() -> void:
 	var tiles: TileMapLayer = $Tiles
@@ -72,11 +73,16 @@ func _spawn_squad() -> void:
 		print("✅ Spawned Ally: ", new_actor.name)
 
 func _spawn_enemies() -> void:
-	var enemies := SquadManager.enemy_squad_classes
 	if Campaign.fighting:
-		enemies = []
-		for role in Campaign.data.enemies:
-			enemies.append("res://data/classes/%s.tres" % role)
+		var foe := Campaign.opponent()
+		for i in foe.squad.size():
+			var id: int = foe.squad[i]
+			var fighter := _create_actor(Campaign.Rules.stats(foe, id), false, i)
+			add_child(fighter)
+			turn_manager.register_actor(fighter)
+			rival_ids[fighter.battle_id] = id
+		return
+	var enemies := SquadManager.enemy_squad_classes
 	for i in range(enemies.size()):
 		var class_data = SquadManager.get_class_data(i, enemies)
 		if not class_data: continue
@@ -90,20 +96,19 @@ func _create_actor(class_data: ClassData, friendly: bool, index: int) -> Actor:
 	var new_actor = ACTOR_SCENE.instantiate()
 	new_actor.name = class_data.display_name + "_" + ("Ally" if friendly else "Enemy") + "_" + str(index)
 	var trained := false
-	if Campaign.fighting:
-		trained = not friendly and class_data.display_name in Campaign.data.get("veterans", [])
-	elif SquadManager.quick_battle:
-		trained = SquadManager.squad_classes.size() == 4 and index in SquadManager.quick_veterans[friendly]
-	else:
-		trained = SquadManager.trained_slots.get(("ally" if friendly else "enemy") + str(index), false)
+	if not Campaign.fighting:
+		if SquadManager.quick_battle:
+			trained = SquadManager.squad_classes.size() == 4 and index in SquadManager.quick_veterans[friendly]
+		else:
+			trained = SquadManager.trained_slots.get(("ally" if friendly else "enemy") + str(index), false)
 	new_actor.class_data = class_data.with_training() if trained else class_data
 	new_actor.is_friendly = friendly
 	
 	var spawn_point_name = ("SpawnPoint_" if friendly else "EnemySpawnPoint_") + str(index)
 	var spawn_point = get_node_or_null(spawn_point_name)
 	
-	if turn_manager.arena_bounds.size.x == 10:
-		var cell := Vector2i(0 if friendly else 9, 2 * index + (1 if friendly else 2))
+	if Campaign.fighting or turn_manager.arena_bounds.size.x == 10:
+		var cell := Arena.campaign_spawn(Campaign.team_size() if Campaign.fighting else 4, friendly, index)
 		new_actor.global_position = $Tiles.to_global($Tiles.map_to_local(cell))
 	elif spawn_point:
 		new_actor.global_position = spawn_point.global_position
@@ -123,7 +128,11 @@ func _on_game_over(player_won: bool) -> void:
 			for id in campaign_ids:
 				if turn_manager.battle_state.units[id].is_dead:
 					fallen.append(campaign_ids[id])
-			Campaign.resolve(player_won, fallen)
+			var enemy_fallen := []
+			for id in rival_ids:
+				if turn_manager.battle_state.units[id].is_dead:
+					enemy_fallen.append(rival_ids[id])
+			Campaign.resolve(player_won, fallen, enemy_fallen)
 			get_tree().change_scene_to_file.call_deferred(Campaign.HUB)
 		return
 	print("GAME OVER! Player won: ", player_won)
