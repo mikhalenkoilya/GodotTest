@@ -26,6 +26,7 @@ var friendly_actors: Array[Actor] = []
 var enemy_actors: Array[Actor] = []
 var _next_unit_id := 1
 var battle_state: BattleState
+var breakable_props: Dictionary[Vector2i, Sprite2D] = {}
 var _standalone_watchers: Array[BattleState.OverwatchState] = []
 var playback_enabled := true
 var _turn_serial := 0
@@ -119,6 +120,7 @@ func _exit_tree() -> void:
 func reset_battle() -> void:
 	_join_planner()
 	battle_state = null
+	breakable_props.clear()
 	_turn_serial += 1
 	_next_unit_id = 1
 	round_number = 0
@@ -140,7 +142,7 @@ func capture_battle_state() -> BattleState:
 	if tile_map:
 		for cell in tile_map.get_used_cells():
 			costs[cell] = _get_tile_cost(cell)
-	var state := BattleState.new(costs, arena_bounds)
+	var state := BattleState.new(costs, arena_bounds, breakable_props.keys())
 	state.round_number = round_number
 	state.current_phase = current_phase
 	var roster := friendly_actors + enemy_actors
@@ -208,13 +210,22 @@ func _submit(action: BattleAction) -> bool:
 		return false
 	var was_ai_player := SquadManager.ai_player
 	is_processing_move = true
+	if combat_ui:
+		combat_ui.obstacle_hint.hide()
 	_set_damage_preview(null)
 	_set_enemy_preview(null)
 	var serial := _turn_serial
 	if playback_enabled:
-		await BattlePlayback.play(tile_map, combat_ui, actors, events, path)
+		await BattlePlayback.play(tile_map, combat_ui, actors, events, path, breakable_props)
 	if serial != _turn_serial:
 		return false
+	for event in events:
+		if event.type == BattleEvent.Type.OBSTACLE_BROKEN:
+			tile_map.erase_cell(event.cell)
+			var prop: Sprite2D = breakable_props.get(event.cell)
+			breakable_props.erase(event.cell)
+			if is_instance_valid(prop):
+				prop.free()
 	_sync_views(actors, state)
 	is_processing_move = false
 	if not battle_state and state.result != BattleState.Result.ONGOING:
@@ -309,13 +320,19 @@ func request_end_turn() -> void:
 		_complete_actor_turn()
 		
 # MARK: - Input Handling
+var _pointer := Vector2.ZERO
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouse:
+		_pointer = event.position
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not _is_human_turn():
 		return
 	if event is InputEventMouseMotion:
-		_update_hover_stats()
 		if tile_map:
-			var target_cell = tile_map.local_to_map(tile_map.get_local_mouse_position())
+			var target_cell := tile_map.local_to_map(tile_map.make_canvas_position_local(event.position))
+			_update_hover_stats(target_cell)
 			_update_attack_cursor(target_cell)
 		return
 
@@ -336,7 +353,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventMouseButton and event.pressed:
-		var target_cell = tile_map.local_to_map(tile_map.get_local_mouse_position())
+		var target_cell := tile_map.local_to_map(tile_map.make_canvas_position_local(event.position))
 		if event.button_index == MOUSE_BUTTON_RIGHT:
 			_cancel_current_action()
 		elif event.button_index == MOUSE_BUTTON_LEFT:
@@ -390,6 +407,9 @@ func _handle_left_click(target_cell: Vector2i) -> void:
 		await _submit(BattleAction.cast(id, selected_skill))
 		return
 	if target_cell not in highlighted_cells:
+		return
+	if not selected_skill and battle_state.is_breakable(target_cell):
+		await _submit(BattleAction.break_obstacle(id, target_cell))
 		return
 	var target := BattleGrid.unit_at(battle_state, target_cell)
 	if target and target.is_friendly and selected_skill and battle_state.units[id].has_upgrade("Laquearius"):
@@ -519,6 +539,15 @@ func _highlight_available_moves(actor: Actor) -> void:
 func _highlight_attack_range(actor: Actor) -> void:
 	_clear_highlight()
 	var unit := battle_state.units[actor.battle_id]
+	if not selected_skill and not battle_state.breakable_cells.is_empty():
+		var rules := BattleRules.new(battle_state)
+		for cell in battle_state.breakable_cells:
+			if rules.is_legal(BattleAction.break_obstacle(unit.id, cell)):
+				highlighted_cells.append(cell)
+				if grid_layer:
+					grid_layer.set_cell(cell, _get_valid_source_id(), ATTACK_ATLAS_COORDS)
+				if breakable_props.has(cell):
+					breakable_props[cell].modulate = Color(1.5, 1.25, 0.7)
 	var pattern := selected_skill.attack_pattern if selected_skill else unit.basic_pattern()
 	var offsets: Array = pattern.relative_cells if pattern and not pattern.relative_cells.is_empty() else BattleGrid.DIRECTIONS
 	if selected_skill and unit.has_upgrade("Dimachaerus") and not unit.is_rooted:
@@ -541,6 +570,8 @@ func _clear_highlight() -> void:
 		for cell in highlighted_cells:
 			grid_layer.erase_cell(cell)
 	highlighted_cells.clear()
+	for prop in breakable_props.values():
+		prop.modulate = Color.WHITE
 	reachable_cells.clear()
 
 # MARK: - Movement & Collision Helpers
@@ -569,11 +600,21 @@ func _process(_delta: float) -> void:
 		return
 	var enemy: Actor
 	var step := BattleAction.NO_CELL
+	var obstacle := BattleAction.NO_CELL
 	if not get_viewport().gui_get_hovered_control():
-		var cell := tile_map.local_to_map(tile_map.get_local_mouse_position())
+		var cell := tile_map.local_to_map(tile_map.make_canvas_position_local(_pointer))
 		enemy = _get_actor_at_cell(cell, enemy_actors)
 		if cell in reachable_cells:
 			step = cell
+		elif battle_state.contains(cell) and battle_state.tile_cost(cell) >= BattleState.BLOCKED:
+			obstacle = cell
+	if combat_ui:
+		if obstacle == BattleAction.NO_CELL:
+			combat_ui.obstacle_hint.hide()
+		else:
+			var top := tile_map.map_to_local(obstacle) - Vector2(0, tile_map.tile_set.tile_size.y * 0.5)
+			combat_ui.show_obstacle_hint(tile_map.get_global_transform_with_canvas() * top,
+				battle_state.is_breakable(obstacle), not selected_skill and obstacle in highlighted_cells)
 	_preview_step(step)
 	_set_enemy_preview(_unit_for(enemy) if enemy else null)
 	_set_damage_preview(enemy)
@@ -721,10 +762,7 @@ func _draw() -> void:
 	if not _preview_edges.is_empty():
 		draw_multiline(_preview_edges, Color("#268aff"), PREVIEW_WIDTH)
 
-func _update_hover_stats() -> void:
-	if not tile_map: return
-	var local_mouse_pos = tile_map.get_local_mouse_position()
-	var target_cell = tile_map.local_to_map(local_mouse_pos)
+func _update_hover_stats(target_cell: Vector2i) -> void:
 	var hovered_actor = _get_actor_at_cell(target_cell, friendly_actors + enemy_actors)
 
 	if combat_ui:
@@ -739,7 +777,8 @@ func _update_attack_cursor(target_cell: Vector2i) -> void:
 		return
 
 	var target_enemy = _get_actor_at_cell(target_cell, enemy_actors)
-	var is_valid_target = target_enemy != null and target_cell in highlighted_cells
+	var is_valid_target = target_cell in highlighted_cells and (target_enemy != null or
+		(not selected_skill and battle_state.is_breakable(target_cell)))
 
 	if is_valid_target:
 		Input.set_custom_mouse_cursor(CURSOR_SWORD, Input.CURSOR_ARROW, CURSOR_HOTSPOT)

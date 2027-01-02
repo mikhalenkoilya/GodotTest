@@ -27,6 +27,7 @@ var dock: PanelContainer = null
 var skill_container: HBoxContainer = null
 var end_turn_button: Button = null
 var phase_label: Label = null
+var obstacle_hint: Label
 var _cards_shifted := false
 var _attack_presentation_active := false
 var _card_slide_tween: Tween = null
@@ -48,13 +49,33 @@ func _ready() -> void:
 
 	_build_action_dock()
 	_create_turn_queue_panel()
+	obstacle_hint = Label.new()
+	obstacle_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var panel := StyleBoxFlat.new()
+	panel.bg_color = Color("#171b23f2")
+	panel.set_corner_radius_all(5)
+	panel.set_content_margin_all(7)
+	obstacle_hint.add_theme_stylebox_override("normal", panel)
+	obstacle_hint.hide()
+	ui.add_child(obstacle_hint)
 	tooltip = SkillTooltip.install(self)
+
+func show_obstacle_hint(center: Vector2, breakable: bool, in_range: bool) -> void:
+	var text := "Permanent obstacle"
+	if breakable:
+		text = "Break  ·  Ends turn" if in_range else "Breakable  ·  One adjacent basic attack"
+	obstacle_hint.text = text
+	obstacle_hint.modulate = Color("#ffcf83") if breakable else Color("#cbdaf2")
+	obstacle_hint.reset_size()
+	obstacle_hint.position = center - Vector2(obstacle_hint.size.x * 0.5, obstacle_hint.size.y + 4)
+	obstacle_hint.show()
 
 func refresh_cards() -> void:
 	player_card.refresh()
 	target_card.refresh()
 
 func show_turn(entries: Array[UnitState], human: bool) -> void:
+	obstacle_hint.hide()
 	_stop_hover_fade()
 	_refresh_turn_queue(entries)
 	current_unit = entries.front() if not entries.is_empty() else null

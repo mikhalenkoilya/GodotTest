@@ -71,6 +71,9 @@ func is_legal(action: BattleAction) -> bool:
 	var target: UnitState = state.units.get(action.target_id)
 	var enemy := target != null and not target.is_dead and state.contains(target.cell) and target.is_friendly != actor.is_friendly
 	if action.type == Kind.ATTACK:
+		if action.target_type == BattleAction.TargetType.OBSTACLE:
+			return not action.skill and not actor.is_disarmed and not actor.taunt_source_id \
+				and BattleGrid.distance(action.destination - actor.cell) == 1 and state.is_breakable(action.destination)
 		return enemy and not actor.is_disarmed and (not actor.taunt_source_id or actor.taunt_source_id == target.id) and BattleGrid.covers(actor, target.cell)
 	var skill := action.skill
 	if action.type != Kind.USE_SKILL or not skill or not actor.class_data or skill not in actor.class_data.skills:
@@ -137,6 +140,11 @@ func _resolve(action: BattleAction) -> bool:
 			begin_attack(state)
 			return actor.is_dead
 		Kind.ATTACK:
+			if action.target_type == BattleAction.TargetType.OBSTACLE:
+				state.break_obstacle(action.destination)
+				if not silent:
+					events.append(BattleEvent.new(Type.OBSTACLE_BROKEN, actor.id, 0, action.destination))
+				return true
 			var burn := marker("Burn") if actor.has_upgrade("Sagittarius") else null
 			if not silent:
 				var shot := BattleEvent.new(Type.ATTACK, actor.id, target.id)

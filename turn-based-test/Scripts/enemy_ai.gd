@@ -121,9 +121,13 @@ class Entry:
 
 var _table: Dictionary[Array, Entry] = {}
 
+# Permanent terrain is constant within one decision. Remaining breakables
+# are immutable snapshots and distinguish otherwise identical positions.
 func _position_key(state: BattleState) -> Array:
 	var key := [state.current_unit_id, state.current_phase, state.turn_start_cell,
 		state.round_number, state.result, state.turn_queue.duplicate()]
+	if not state.breakable_cells.is_empty():
+		key.append(state.breakable_cells)
 	if _neural or _weights.use_streaks:
 		key.append(state.skill_streaks)
 		for u: UnitState in state.units.values():
@@ -320,6 +324,8 @@ func _rank(state: BattleState, limit: int, root := true, entry: Entry = null) ->
 				continue
 			if forced and action.type == Kind.END_TURN and not choices.is_empty():
 				continue
+			if action.target_type == BattleAction.TargetType.OBSTACLE:
+				state.walking_paths() # Capture distances from the same attack square.
 			state.checkpoint()
 			simulations += 1
 			rules.simulate(action)
@@ -460,7 +466,7 @@ class NeuralSelection:
 		var choice := NeuralChoice.new()
 		if action:
 			choice.kind = Kind.MOVE if move and action.type == Kind.END_TURN else action.type
-			choice.target = action.target_id
+			choice.target = -1 if action.target_type == BattleAction.TargetType.OBSTACLE else action.target_id
 			choice.skill = action.skill
 		else:
 			choice.kind = -1 # Fatal movement into overwatch earns no quota.
@@ -566,6 +572,10 @@ func _candidates(state: BattleState) -> Array[BattleAction]:
 			continue
 		enemies.append(other)
 		actions.append(BattleAction.attack(actor.id, other.id))
+	if not state.breakable_cells.is_empty() and not actor.taunt_source_id and not actor.is_disarmed:
+		for step: Vector2i in BattleGrid.DIRECTIONS:
+			if state.is_breakable(actor.cell + step):
+				actions.append(BattleAction.break_obstacle(actor.id, actor.cell + step))
 	if actor.class_data:
 		for skill in actor.class_data.skills:
 			if not actor.can_use_skill(skill):
@@ -609,6 +619,8 @@ func _evaluate(after: BattleState, action: BattleAction, moved: BattleState.Undo
 		var before := moved if moved else after.frame
 		score += _curve(_weights.team_skill, after.skill_streaks[side]) - _curve(_weights.team_skill, before.skill_streaks[side])
 	var nearest := 9999
+	var shortcut := 0
+	var breaking := action.target_type == BattleAction.TargetType.OBSTACLE
 	var threats := 0
 	for unit: UnitState in after.units.values():
 		var old: UnitState = after.frame.saved.get(unit.id, unit)
@@ -644,6 +656,11 @@ func _evaluate(after: BattleState, action: BattleAction, moved: BattleState.Undo
 		if unit.is_dead:
 			continue
 		var distance := BattleGrid.distance(actor.cell - unit.cell)
+		if breaking and after.frame.paths:
+			var before_distance := after.frame.paths.distance(actor.id, unit.id)
+			var now := after.walking_distance(actor.id, unit.id)
+			if now >= 0:
+				shortcut = maxi(shortcut, 3 if before_distance < 0 else mini(3, before_distance - now))
 		if not taunter or unit.id == taunter:
 			nearest = mini(nearest, distance)
 		if not unit.is_stunned and not unit.is_disarmed and distance <= unit.move_range() + _range(unit):
@@ -667,6 +684,9 @@ func _evaluate(after: BattleState, action: BattleAction, moved: BattleState.Undo
 		score += distance * (_weights.ranged_distance_weight if _range(actor) >= 2 else _weights.melee_distance_weight)
 	else:
 		score -= nearest * _weights.approach_penalty
+		if breaking:
+			# Reward a shorter route, without treating broken props as damage.
+			score += (shortcut - 0.25) * _weights.approach_penalty
 	# A stance has no immediate damage. Value future coverage only when an
 	# opponent could actually reach a watched destination.
 	for watcher in after.overwatch_watchers:
@@ -744,7 +764,7 @@ func choose_plan(actor: Actor, tm: Node) -> Dictionary:
 	if last.type == Kind.USE_SKILL:
 		kind = "skill"
 	elif last.type == Kind.ATTACK:
-		kind = "attack"
+		kind = "break_obstacle" if last.target_type == BattleAction.TargetType.OBSTACLE else "attack"
 	return {"kind": kind, "skill": last.skill, "target": tm._actor_lookup().get(last.target_id),
 		"move_cell": first.destination if first.type == Kind.MOVE else origin,
 		"dest_cell": last.destination, "score": plan.score}

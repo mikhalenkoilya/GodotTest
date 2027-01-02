@@ -39,12 +39,16 @@ var turn_queue: Array[int] = []
 # Only pending reactions are stored. Firing consumes the entry.
 var overwatch_watchers: Array[OverwatchState] = []
 var _tile_costs: Dictionary[Vector2i, int]
+var breakable_cells: Array[Vector2i]
 var arena_bounds: Rect2i
 
-func _init(costs: Dictionary[Vector2i, int] = {}, bounds := DEFAULT_ARENA) -> void:
+func _init(costs: Dictionary[Vector2i, int] = {}, bounds := DEFAULT_ARENA,
+		breakable: Array[Vector2i] = []) -> void:
 	arena_bounds = bounds
 	_tile_costs = costs if costs.is_read_only() else costs.duplicate()
 	_tile_costs.make_read_only()
+	breakable_cells = breakable if breakable.is_read_only() else breakable.duplicate()
+	breakable_cells.make_read_only()
 
 func contains(cell: Vector2i) -> bool:
 	return arena_bounds.has_point(cell)
@@ -52,8 +56,27 @@ func contains(cell: Vector2i) -> bool:
 func tile_cost(cell: Vector2i) -> int:
 	return _tile_costs.get(cell, 1) if contains(cell) else BLOCKED
 
+func is_breakable(cell: Vector2i) -> bool:
+	return cell in breakable_cells and contains(cell) and tile_cost(cell) >= BLOCKED
+
+# Copy on a successful strike only. Sibling branches, the live map and the
+# planner can share the previous immutable costs and native distance fields.
+func break_obstacle(cell: Vector2i) -> void:
+	if not is_breakable(cell):
+		return
+	var costs := _tile_costs.duplicate()
+	costs.erase(cell)
+	costs.make_read_only()
+	_tile_costs = costs
+	var remaining := breakable_cells.duplicate()
+	remaining.erase(cell)
+	remaining.make_read_only()
+	breakable_cells = remaining
+	_grid = null
+	_paths = null
+
 func clone() -> BattleState:
-	var copy := BattleState.new(_tile_costs, arena_bounds)
+	var copy := BattleState.new(_tile_costs, arena_bounds, breakable_cells)
 	copy._grid = _grid
 	copy._grid_bounds = _grid_bounds
 	copy._paths = _paths
@@ -77,6 +100,8 @@ class UndoFrame:
 	var paths: WalkingPaths
 	var grid: RefCounted
 	var grid_bounds: Rect2i
+	var costs: Dictionary[Vector2i, int]
+	var breakable: Array[Vector2i]
 	var saved: Dictionary[int, UnitState] = {}
 	var skill_streaks: Vector2i
 	var actor: int
@@ -95,6 +120,8 @@ func checkpoint() -> void:
 	next.paths = _paths
 	next.grid = _grid
 	next.grid_bounds = _grid_bounds
+	next.costs = _tile_costs
+	next.breakable = breakable_cells
 	next.skill_streaks = skill_streaks
 	next.actor = current_unit_id
 	next.phase = current_phase
@@ -114,6 +141,8 @@ func rollback() -> void:
 	_paths = frame.paths
 	_grid = frame.grid
 	_grid_bounds = frame.grid_bounds
+	_tile_costs = frame.costs
+	breakable_cells = frame.breakable
 	for id in frame.saved:
 		units[id] = frame.saved[id]
 	skill_streaks = frame.skill_streaks

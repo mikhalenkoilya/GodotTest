@@ -395,6 +395,8 @@ func show_market(box: VBoxContainer) -> void:
 		button(box, "Claim free " + d.offer, change.bind(Campaign.hire.bind(d.offer, true)), not Campaign.can_hire(d.offer, true), true)
 		label(box, "Replaced in %d battle(s)" % (3 - d.battles % 3), 16, MUTED)
 
+const Obstacles = preload("res://Scripts/arena_obstacles.gd")
+
 func preview(box: VBoxContainer) -> void:
 	if Campaign.championship():
 		label(box, "Championship    /    4 vs 4", 22, GOLD)
@@ -416,12 +418,16 @@ func preview(box: VBoxContainer) -> void:
 	grid.size_flags_vertical = SIZE_EXPAND | SIZE_SHRINK_CENTER
 	box.add_child(grid)
 	var obstacles := Campaign.ARENA.obstacle_cells(d.layout)
+	var breakable := Obstacles.roll(d.layout, d.get("obstacle_seed", 0))
 	for i in width * width:
 		var tile := ColorRect.new()
 		tile.custom_minimum_size = Vector2.ONE * (24 if Campaign.provincial() else 30)
-		tile.color = GOLD if Vector2i(i % width, i / width) in obstacles else Color("494341")
+		var cell := Vector2i(i % width, i / width)
+		tile.color = Obstacles.SOLID_COLOR if cell in obstacles else Color("494341")
+		if cell in breakable:
+			tile.color = Obstacles.BREAKABLE_COLOR
 		grid.add_child(tile)
-	label(box, "Gold tiles mark obstacles", 14, MUTED).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label(box, "Gold breaks in one hit  •  Blue is permanent", 14, MUTED).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	show_opponent(box, Campaign.opponent())
 	label(box, "Victory  +%d    /    Defeat  +%d Sestertii" % [Campaign.reward_for(true), Campaign.reward_for(false)], 16, GOLD)
 	if Campaign.sine_missio():

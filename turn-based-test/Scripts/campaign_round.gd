@@ -3,6 +3,7 @@ extends RefCounted
 const Rules = preload("res://Scripts/ludus_rules.gd")
 const Rival = preload("res://Scripts/rival_ludus.gd")
 const Arena = preload("res://Scripts/arena.gd")
+const Obstacles = preload("res://Scripts/arena_obstacles.gd")
 const Lanistas = Rules.Lanistas
 const MAX_TURNS := 96
 
@@ -69,12 +70,12 @@ static func _add_team(board: BattleState, school: Dictionary, friendly: bool) ->
 		unit.remaining_counter_attacks = unit.class_data.max_counter_attacks
 		board.units[unit.id] = unit
 
-static func simulate(left: Dictionary, right: Dictionary, layout: String, pit: bool) -> String:
+static func simulate(left: Dictionary, right: Dictionary, layout: String, obstacle_seed: int, pit: bool) -> String:
 	var costs: Dictionary[Vector2i, int] = {}
 	for cell in Arena.obstacle_cells(layout):
 		costs[cell] = BattleState.BLOCKED
 	var width := 10 if left.act == 3 else 8
-	var board := BattleState.new(costs, Rect2i(0, 0, width, width))
+	var board := BattleState.new(costs, Rect2i(0, 0, width, width), Obstacles.roll(layout, obstacle_seed))
 	_add_team(board, left, true)
 	_add_team(board, right, false)
 	BattleRules.start(board)

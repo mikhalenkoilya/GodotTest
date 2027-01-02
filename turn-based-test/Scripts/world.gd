@@ -4,6 +4,7 @@ const ACTOR_SCENE = preload("res://scenes/actor_player.tscn")
 const PAUSE_MENU = preload("res://scenes/pause_menu.tscn")
 
 const Arena = preload("res://Scripts/arena.gd")
+const Obstacles = preload("res://Scripts/arena_obstacles.gd")
 const OBSTACLE_SOURCE := 1
 const QUICK_MAPS := Arena.LAYOUTS
 const QUICK_BACKGROUNDS := {
@@ -244,6 +245,7 @@ func _create_map_layers() -> void:
 
 func _clear_obstacles() -> void:
 	var tiles: TileMapLayer = $Tiles
+	turn_manager.breakable_props.clear()
 	for cell in tiles.get_used_cells_by_id(OBSTACLE_SOURCE):
 		tiles.erase_cell(cell)
 	for sprite in obstacle_sprites.get_children():
@@ -258,26 +260,24 @@ func _show_map(background: String, map_name: String) -> void:
 	_clear_obstacles()
 	var art: Dictionary
 	if Arena.PROVINCES.has(background):
-		art = {"floor":Arena.PROVINCES[background], "grid":Color(0.27, 0.13, 0.06, 0.5),
-			"obstacle":Arena.BACKGROUNDS[Arena.PIT].obstacle, "scale":0.65}
+		art = {"floor":Arena.PROVINCES[background], "grid":Color(0.27, 0.13, 0.06, 0.5)}
 	else:
 		art = Arena.BACKGROUNDS[background]
 	floor_image.texture = art.floor
 	$Tiles/BackGroundLayer.self_modulate = art.grid
 	var tiles: TileMapLayer = $Tiles
-	for cell in Arena.obstacle_cells(map_name):
-		tiles.set_cell(cell, OBSTACLE_SOURCE, Vector2i.ZERO)
+	var obstacle_seed: int = Campaign.data.get("obstacle_seed", 0) if Campaign.fighting else SquadManager.obstacle_seed
+	var breakable := Obstacles.roll(map_name, obstacle_seed)
 	# Hide the solid obstacle tiles and draw the props at their own scale.
 	tiles.self_modulate = Color.TRANSPARENT
-	var factor: float = art.get("scale", 1.0)
-	for cell in tiles.get_used_cells_by_id(OBSTACLE_SOURCE):
+	for cell in Arena.obstacle_cells(map_name):
+		tiles.set_cell(cell, OBSTACLE_SOURCE, Vector2i.ZERO)
 		var prop := Sprite2D.new()
-		prop.texture = art.obstacle
-		prop.scale = Vector2.ONE * factor
+		Obstacles.configure(prop, background, cell in breakable, tiles.tile_set.tile_size)
+		if cell in breakable:
+			turn_manager.breakable_props[cell] = prop
 		prop.z_index = 1 # Same as standing fighters.
 		prop.position = tiles.map_to_local(cell)
-		# Raise the artwork without shifting the tile's sorting point.
-		prop.offset.y = -tiles.tile_set.tile_size.y * (factor - 1.0) * 0.5 / factor
 		obstacle_sprites.add_child(prop)
 
 func start_battle() -> void:

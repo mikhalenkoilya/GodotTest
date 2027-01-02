@@ -154,6 +154,7 @@ func select_encounter(index: int) -> void:
 
 func roll_encounter() -> void:
 	Round.schedule(data, championship())
+	data.obstacle_seed = randi()
 	if provincial():
 		if championship():
 			data.choices = [{"venue":"Capua", "layout":"Four Pillars"}]
@@ -271,7 +272,7 @@ func resolve(won: bool, fallen: Array, enemy_fallen: Array = []) -> void:
 	lines[0] += "    •    vs " + Lanistas.SCHOOLS[rival.lanista].name
 	lines.append("\nElsewhere in the arenas")
 	for pair in data.pairings:
-		lines.append(Round.simulate(data.rivals[pair[0]], data.rivals[pair[1]], data.layout, pit))
+		lines.append(Round.simulate(data.rivals[pair[0]], data.rivals[pair[1]], data.layout, randi(), pit))
 	lines.append_array(Round.prepare_rivals(data))
 	if data.wins >= (8 if provincial() else TARGET):
 		data.status = "complete"

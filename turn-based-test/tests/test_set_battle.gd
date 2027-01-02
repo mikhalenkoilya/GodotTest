@@ -6,8 +6,13 @@ var original_quick: bool
 var original_map: String
 var original_background: String
 var original_layout: String
+var original_obstacle_seed: int
+var original_ai: bool
 
 func before_each():
+	original_ai = SquadManager.ai_player
+	SquadManager.ai_player = false
+	original_obstacle_seed = SquadManager.obstacle_seed
 	original_background = SquadManager.arena_background
 	original_layout = SquadManager.obstacle_map
 	SquadManager.arena_background = "Marketplace"
@@ -21,6 +26,8 @@ func before_each():
 	SquadManager.squad_classes = original_player.duplicate()
 
 func after_each():
+	SquadManager.ai_player = original_ai
+	SquadManager.obstacle_seed = original_obstacle_seed
 	SquadManager.arena_background = original_background
 	SquadManager.obstacle_map = original_layout
 	SquadManager.quick_map = original_map
@@ -84,9 +91,17 @@ func test_set_battle_combines_each_background_and_layout():
 			assert_eq(world.floor_image.texture, art.floor)
 			var expected: Array = setup.Arena.obstacle_cells(layout.get_item_text(j))
 			assert_eq(world.obstacle_sprites.get_child_count(), expected.size())
-			for prop in world.obstacle_sprites.get_children():
-				assert_eq(prop.texture, art.obstacle)
 			var board: BattleState = world.turn_manager.battle_state
+			var breakable := setup.Obstacles.roll(layout.text, SquadManager.obstacle_seed) as Array
+			assert_eq(board.breakable_cells, breakable)
+			for prop in world.obstacle_sprites.get_children():
+				var cell: Vector2i = world.get_node("Tiles").local_to_map(prop.position)
+				if cell in breakable and art.has("obstacle") and background.text != setup.Arena.PIT:
+					assert_eq(prop.texture, art.obstacle)
+				else:
+					assert_eq(prop.texture, setup.Obstacles.ATLAS)
+					var frames: Dictionary = setup.Obstacles.BREAKABLE if cell in breakable else setup.Obstacles.SOLID
+					assert_eq(prop.frame, frames[background.text])
 			for cell in expected:
 				assert_eq(board.tile_cost(cell), BattleState.BLOCKED)
 			world.free()
@@ -99,6 +114,7 @@ func test_quick_restart_keeps_layout_until_new_battle():
 	var world := scene.instantiate()
 	add_child(world)
 	var cells := world.get_node("Tiles").get_used_cells() as Array[Vector2i]
+	var breakable: Array = world.turn_manager.battle_state.breakable_cells
 	cells.sort()
 	assert_true(world.QUICK_MAPS.has(SquadManager.quick_map))
 	world.free()
@@ -107,8 +123,40 @@ func test_quick_restart_keeps_layout_until_new_battle():
 	var restored := restarted.get_node("Tiles").get_used_cells() as Array[Vector2i]
 	restored.sort()
 	assert_eq(restored, cells)
+	assert_eq(restarted.turn_manager.battle_state.breakable_cells, breakable)
 	SquadManager.randomize_teams()
 	assert_true(SquadManager.quick_map.is_empty())
+
+func test_click_breaks_only_the_highlighted_prop_and_restart_restores_it():
+	SquadManager.obstacle_map = "Stalls"
+	SquadManager.squad_classes = ["res://data/classes/Dimachaerus.tres",
+		"res://data/classes/Retiarius.tres", "res://data/classes/Thraex.tres"]
+	SquadManager.enemy_squad_classes = ["res://data/classes/Secutor.tres",
+		"res://data/classes/Scissor.tres", "res://data/classes/Murmillo.tres"]
+	var scene := preload("res://scenes/world.tscn")
+	var world = scene.instantiate()
+	var cell := Vector2i(2, 1)
+	for s in 100:
+		if cell in world.Obstacles.roll("Stalls", s):
+			SquadManager.obstacle_seed = s
+			break
+	add_child(world)
+	var tm = world.turn_manager
+	var props: Node2D = world.obstacle_sprites
+	var count := props.get_child_count()
+	var old: Sprite2D = tm.breakable_props[cell]
+	await tm._handle_left_click(Vector2i(1, 1))
+	assert_has(tm.highlighted_cells, cell)
+	await tm._handle_left_click(cell)
+	assert_false(is_instance_valid(old))
+	assert_eq(props.get_child_count(), count - 1)
+	assert_eq(tm.tile_map.get_cell_source_id(cell), -1)
+	assert_true(BattleGrid.open(tm.battle_state, cell))
+	world.free()
+	var restarted = scene.instantiate()
+	add_child_autofree(restarted)
+	assert_true(restarted.turn_manager.battle_state.is_breakable(cell))
+	assert_eq(restarted.obstacle_sprites.get_child_count(), count)
 
 func test_new_battle_replaces_previous_obstacles():
 	SquadManager.quick_battle = false

@@ -164,7 +164,7 @@ func _build_card(skill: SkillData, is_basic: bool) -> void:
 	header.add_child(name_lbl)
 	header.add_child(_chip(badge["text"], badge["color"]))
 
-	var raw := "Standard weapon strike: 1.0x ATK physical damage to one target within your attack shape. Does not end your turn early." if is_basic else skill.description
+	var raw := "Deal 1.0× ATK physical damage to one enemy, or break a highlighted obstacle directly above, below, left or right of you. Either action ends your turn." if is_basic else skill.description
 	if _unit and _unit.class_data and _unit.class_data.trained:
 		var upgrade: Array = ClassData.TRAINING[_unit.class_data.display_name]
 		raw += "\n\nTier I  •  %s\n%s" % upgrade

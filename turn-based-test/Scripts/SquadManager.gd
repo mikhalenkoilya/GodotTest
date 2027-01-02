@@ -6,6 +6,7 @@ var quick_veterans := {true: [], false: []}
 var trained_slots := {}
 # Restart reloads the scene but keeps the current squads and layout.
 var quick_map := ""
+var obstacle_seed := randi()
 var arena_background := "Marketplace"
 var obstacle_map := "Open"
 var enemy_squad_classes: Array[String] = []
@@ -74,6 +75,7 @@ func _eligible_slots(team: Array[String]) -> Array:
 
 func randomize_teams(count := 3) -> void:
 	quick_map = ""
+	obstacle_seed = randi()
 	squad_classes = generate_random_unique_squad(count)
 	enemy_squad_classes = generate_random_enemy_squad(count)
 	quick_veterans = {true: [], false: []}

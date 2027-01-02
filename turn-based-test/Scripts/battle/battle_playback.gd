@@ -7,7 +7,8 @@ const Type = BattleEvent.Type
 const CombatAudio = preload("res://Scripts/battle/combat_audio.gd")
 
 static func play(map: TileMapLayer, ui: Node, actors: Dictionary[int, Actor],
-		events: Array[BattleEvent], path: Array[Vector2i] = []) -> void:
+		events: Array[BattleEvent], path: Array[Vector2i] = [],
+		breakable_props: Dictionary[Vector2i, Sprite2D] = {}) -> void:
 	var presented := false
 	var defenses := {}
 	var hook_source: Actor
@@ -15,6 +16,17 @@ static func play(map: TileMapLayer, ui: Node, actors: Dictionary[int, Actor],
 		var actor: Actor = actors.get(event.actor_id)
 		var target: Actor = actors.get(event.target_id)
 		match event.type:
+			Type.OBSTACLE_BROKEN:
+				var prop: Sprite2D = breakable_props.get(event.cell)
+				CombatAudio.play_action(actor, event)
+				await actor.perform_attack(prop)
+				if is_instance_valid(prop):
+					CombatAudio.play_break(actor)
+					var tween := prop.create_tween().set_parallel()
+					tween.tween_property(prop, "rotation", 0.2, 0.14)
+					tween.tween_property(prop, "scale:y", 0.0, 0.14)
+					tween.tween_property(prop, "modulate:a", 0.0, 0.14)
+					await tween.finished
 			Type.ATTACK, Type.SKILL, Type.OVERWATCH:
 				CombatAudio.play_action(actor, event)
 				if event.animation in [&"hook", &"allied_rescue"]:

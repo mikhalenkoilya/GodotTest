@@ -3,12 +3,21 @@ extends Control
 
 const CHARACTER_CARD_SCENE = preload("res://scenes/character_card.tscn")
 const Arena = preload("res://Scripts/arena.gd")
-const OPEN_TILE := Color("#bac2cb")
-const BLOCKED_TILE := Color("#363e48")
+const Obstacles = preload("res://Scripts/arena_obstacles.gd")
+const OPEN_TILE := Color("#353c48")
 
 @onready var preview: Control = %Preview
 
 func _ready() -> void:
+	SquadManager.obstacle_seed = randi()
+	var legend := VBoxContainer.new()
+	legend.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	$Layout/Arena.add_child(legend)
+	for entry in [["Breakable", Obstacles.BREAKABLE_COLOR], ["Permanent", Obstacles.SOLID_COLOR]]:
+		var label := Label.new()
+		label.text = "■  " + entry[0]
+		label.add_theme_color_override("font_color", entry[1].lightened(0.25))
+		legend.add_child(label)
 	var format := OptionButton.new()
 	format.add_item("3v3    /    8×8")
 	format.add_item("4v4    /    10×10")
@@ -55,12 +64,15 @@ func _update_arena(_index: int) -> void:
 
 func _draw_preview() -> void:
 	var obstacles := Arena.obstacle_cells(SquadManager.obstacle_map)
+	var breakable := Obstacles.roll(SquadManager.obstacle_map, SquadManager.obstacle_seed)
 	var bounds := Rect2i(0, 0, 10, 10) if SquadManager.squad_classes.size() == 4 else BattleState.DEFAULT_ARENA
 	var tile := preview.size / Vector2(bounds.size)
 	for x in bounds.size.x:
 		for y in bounds.size.y:
 			var cell := Vector2i(x, y)
-			var color := BLOCKED_TILE if cell in obstacles else OPEN_TILE
+			var color := Obstacles.SOLID_COLOR if cell in obstacles else OPEN_TILE
+			if cell in breakable:
+				color = Obstacles.BREAKABLE_COLOR
 			preview.draw_rect(Rect2(Vector2(cell) * tile, tile - Vector2.ONE), color)
 
 func _spawn_character_cards(container: HBoxContainer, squad: Array[String]) -> void:

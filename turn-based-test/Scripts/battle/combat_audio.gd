@@ -35,6 +35,9 @@ static func play_action(actor: Actor, event: BattleEvent) -> void:
 			"Velites": stream = JAVELIN
 	_play(actor, stream)
 
+static func play_break(actor: Actor) -> void:
+	_play(actor, IMPACT)
+
 static func play_hit(target: Actor, event: BattleEvent) -> void:
 	if event.absorbed > 0:
 		_play(target, ARMOR)

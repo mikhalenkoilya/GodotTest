@@ -15,8 +15,12 @@ static func pick(board_seed: int) -> String:
 		weights.append(NARROW_WEIGHT if layout in NARROW else 1.0)
 	return layouts[rng.rand_weighted(weights)]
 
-static func create(layout: String, bounds: Rect2i) -> BattleState:
+# Historical replays omit the seed and always use permanent obstacles.
+static func create(layout: String, bounds: Rect2i, obstacle_seed := -1) -> BattleState:
 	var costs: Dictionary[Vector2i, int] = {}
 	for cell in Arena.obstacle_cells(layout):
 		costs[cell] = BattleState.BLOCKED
-	return BattleState.new(costs, bounds)
+	var breakable: Array[Vector2i] = []
+	if obstacle_seed >= 0:
+		breakable = preload("res://Scripts/arena_obstacles.gd").roll(layout, obstacle_seed)
+	return BattleState.new(costs, bounds, breakable)
